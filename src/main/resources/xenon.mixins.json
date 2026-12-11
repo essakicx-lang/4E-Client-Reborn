@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "package": "dev.xenon.reborn.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "KeyboardMixin",
+    "GameRendererMixin",
+    "MinecraftClientMixin",
+    "EntityMixin",
+    "InGameOverlayRendererMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "CameraMixin",
+    "FogRendererMixin",
+    "KeyboardInputMixin",
+    "LivingEntityMixin",
+    "CloudRendererMixin",
+    "HeldItemRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

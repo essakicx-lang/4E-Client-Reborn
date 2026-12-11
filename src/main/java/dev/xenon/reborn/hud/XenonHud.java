@@ -1,0 +1,253 @@
+package dev.xenon.reborn.hud;
+
+import dev.xenon.reborn.XenonClient;
+import dev.xenon.reborn.module.Module;
+import dev.xenon.reborn.module.ModuleManager;
+import dev.xenon.reborn.module.modules.*;
+import dev.xenon.reborn.util.Theme;
+import dev.xenon.reborn.util.UI;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public final class XenonHud {
+    private XenonHud() {}
+
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    private static final ItemStack TOTEM = new ItemStack(Items.TOTEM_OF_UNDYING);
+    private static final int H = 38, GAP = 14;
+
+    /** One segment of the top info bar. */
+    private record Segment(String icon, String value, String unit, boolean item) {}
+
+    public static void render(DrawContext ctx, RenderTickCounter tick) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player == null || mc.options.hudHidden) return;
+        ModuleManager.get(ClickGui.class).syncTheme();
+        Hud hud = ModuleManager.get(Hud.class);
+        UI.safe(ctx, "ambience tint", () -> Ambience.renderTint(ctx));
+
+        // world-anchored labels (items, stashes, damage numbers) go first, so HUD panels always sit on top of them
+        UI.safe(ctx, "world labels", () -> {
+            UI.begin(ctx, 1f);
+            Overlays.render(ctx, mc);
+            UI.end(ctx);
+        });
+        UI.safe(ctx, "HUD", () -> {
+            UI.begin(ctx, hud.scale.get().floatValue());
+            // the dropdown menu's search bar sits where the info bar is: fade the bar out while the menu is open
+            float bar = UI.anim(INFO_BAR_KEY, mc.currentScreen instanceof dev.xenon.reborn.gui.ClickGuiScreen ? 0f : 1f, 14f);
+            if (hud.isEnabled() && bar > 0.01f) {
+                float prev = UI.alpha;
+                UI.alpha = prev * bar;
+                infoBar(ctx, mc, hud);
+                UI.alpha = prev;
+            }
+            if (ModuleManager.get(ArrayListModule.class).isEnabled()) arrayList(ctx);
+            if (ModuleManager.get(TargetHud.class).isEnabled()) targetHud(ctx, mc);
+            UI.end(ctx);
+        });
+        // toasts use the menu scale so they match the ClickGUI
+        UI.safe(ctx, "toasts", () -> {
+            UI.begin(ctx, ModuleManager.get(ClickGui.class).scale.get().floatValue());
+            Toasts.render(ctx);
+            UI.end(ctx);
+        });
+    }
+
+    private static final Object INFO_BAR_KEY = new Object();
+
+    private static void infoBar(DrawContext ctx, MinecraftClient mc, Hud hud) {
+        boolean streamer = ModuleManager.get(StreamerMode.class).isEnabled();
+        List<Segment> segs = new ArrayList<>();
+        if (hud.fps.get()) segs.add(new Segment("fps", String.valueOf(mc.getCurrentFps()), " fps", false));
+        if (hud.ping.get()) {
+            PlayerListEntry e = mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+            segs.add(new Segment("ping", String.valueOf(e == null ? 0 : e.getLatency()), " ms", false));
+        }
+        if (hud.server.get()) {
+            String srv = mc.getCurrentServerEntry() == null ? "Singleplayer" : streamer ? "Hidden" : mc.getCurrentServerEntry().address;
+            segs.add(new Segment("server", srv, "", false));
+        }
+        if (hud.coords.get()) {
+            String c = streamer ? "Hidden" : String.format(java.util.Locale.ROOT, "%d  %d  %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
+            segs.add(new Segment("coords", c, "", false));
+        }
+        SessionTimer st = ModuleManager.get(SessionTimer.class);
+        if (st.isEnabled()) segs.add(new Segment("clock", st.elapsed(), " session", false));
+        if (hud.totems.get()) {
+            int totems = 0;
+            for (int s = 0; s < mc.player.getInventory().size(); s++) {
+                ItemStack stack = mc.player.getInventory().getStack(s);
+                if (stack.isOf(Items.TOTEM_OF_UNDYING)) totems += stack.getCount();
+            }
+            segs.add(new Segment("totem", String.valueOf(totems), totems == 1 ? " totem" : " totems", true));
+        }
+        if (hud.time.get()) segs.add(new Segment("clock", LocalTime.now().format(CLOCK), "", false));
+
+        // measure
+        float w = 12;
+        if (hud.watermark.get()) w += 34 + 8 + UI.textWidth("Client", 18, true) + GAP;
+        for (Segment s : segs) w += 1 + GAP + 18 + 6 + UI.textWidth(s.value, 16, false) + UI.textWidth(s.unit, 14, false) + GAP;
+        if (!hud.watermark.get() && !segs.isEmpty()) w -= 1 + GAP;
+        int x = 14, y = 14, width = (int) w;
+
+        UI.round(ctx, x - 1, y + 2, width + 2, H + 2, H / 2 + 1, 0x30000000);
+        UI.outlineRound(ctx, x, y, width, H, H / 2, Theme.PANEL_BORDER, 0xD9121318);
+
+        float cx = x + 12;
+        boolean first = true;
+        if (hud.watermark.get()) {
+            dev.xenon.reborn.util.Logo.draw(ctx, (int) cx, y + 9, 35, 20.1f);
+            cx += 34 + 8;
+            cx = UI.textCentered(ctx, "Client", cx, y, H, 18, 0xFFFFFFFF, true) + GAP;
+            first = false;
+        }
+        for (Segment s : segs) {
+            if (!first) { UI.rect(ctx, (int) cx, y + 11, 1, H - 22, 0x2EFFFFFF); cx += 1 + GAP; }
+            first = false;
+            if (s.item) {
+                if (UI.alpha >= 0.5f) { // items cannot be faded, so the icon steps out halfway through a fade
+                    ctx.getMatrices().pushMatrix();
+                    ctx.getMatrices().translate(cx - 1, y + 9);
+                    ctx.getMatrices().scale(1.25f, 1.25f);
+                    ctx.drawItem(TOTEM, 0, 0);
+                    ctx.getMatrices().popMatrix();
+                }
+            } else {
+                UI.icon(ctx, s.icon, (int) cx, y + 11, 17, Theme.MID);
+            }
+            cx += 18 + 6;
+            cx = UI.textCentered(ctx, s.value, cx, y, H, 16, 0xFFF2F2F2, false);
+            if (!s.unit.isEmpty()) cx = UI.textCentered(ctx, s.unit, cx, y + 1, H, 14, Theme.SUB, false);
+            cx += GAP;
+        }
+    }
+
+    /** Per-module ArrayList state: [0] = show animation 0..1, [1] = current y. */
+    private static final java.util.Map<Module, float[]> AL = new java.util.HashMap<>();
+
+    private static String alLabel(Module m) { return m.getSuffix() == null ? m.getName() : m.getName() + " " + m.getSuffix(); }
+
+    private static void arrayList(DrawContext ctx) {
+        ArrayListModule al = ModuleManager.get(ArrayListModule.class);
+        List<Module> list = new ArrayList<>();
+        for (Module m : ModuleManager.all()) {
+            boolean on = m.isEnabled() && m.isVisible();
+            if (on || AL.containsKey(m)) list.add(m);
+        }
+        if (al.sort.is("Length")) list.sort(Comparator.comparingDouble((Module m) -> -UI.textWidth(alLabel(m), 15, false)));
+        else list.sort(Comparator.comparing(Module::getName));
+        double time = System.nanoTime() / 1e9;
+        float target = 14;
+        int idx = 0;
+        for (Module m : list) {
+            boolean on = m.isEnabled() && m.isVisible();
+            final float ty = target;
+            float[] st = AL.computeIfAbsent(m, k -> new float[]{0f, ty});
+            st[0] = UI.smooth(st[0], on ? 1f : 0f, on ? 11f : 15f);
+            st[1] = UI.smooth(st[1], target, 16f);
+            if (!on && st[0] <= 0.01f) { AL.remove(m); continue; }
+            float e = UI.easeOutCubic(st[0]);
+            String suffix = m.getSuffix();
+            int w = (int) (UI.textWidth(m.getName(), 15, false) + (suffix == null ? 0 : UI.textWidth(" " + suffix, 15, false))) + 24;
+            int x = UI.width - 14 - w + Math.round((1 - e) * (w + 30));
+            int y = Math.round(st[1]);
+            // accent colour drifts down the list like a slow wave through the theme gradient
+            float wave = (float) (0.5 + 0.5 * Math.sin(time * 2.2 - idx * 0.55));
+            int accent = Theme.lerp(Theme.LIGHT, Theme.DEEP, wave);
+            float prev = UI.alpha;
+            UI.alpha = prev * e;
+            UI.shadow(ctx, x, y + 3, w, 26, 8, 10, 0x55000000);
+            UI.round(ctx, x, y, w, 26, 8, 0xD9121318);
+            UI.roundGradient(ctx, x, y, w, 26, 8, Theme.withAlpha(accent, 0x14), 0x00000000);
+            UI.shadow(ctx, x + w - 6, y + 5, 4, 16, 2, 6, Theme.withAlpha(accent, 0x70));
+            UI.round(ctx, x + w - 6, y + 6, 3, 14, 1, accent);
+            float end = UI.textCentered(ctx, m.getName(), x + 10, y, 26, 15, 0xFFF0F0F0, false);
+            if (suffix != null) UI.textCentered(ctx, " " + suffix, end, y, 26, 15, Theme.SUB, false);
+            UI.alpha = prev;
+            // the gap a module leaves closes smoothly as it slides out
+            target += 30 * (on ? 1f : e);
+            idx++;
+        }
+    }
+
+    // TargetHUD state: last target is kept for a moment so the card fades out instead of vanishing
+    private static LivingEntity thTarget;
+    private static float thAnim, thHp, thTrail;
+    private static long thSeen;
+
+    private static void targetHud(DrawContext ctx, MinecraftClient mc) {
+        TargetHud cfg = ModuleManager.get(TargetHud.class);
+        long now = System.currentTimeMillis();
+        LivingEntity cur = mc.targetedEntity instanceof LivingEntity t && t.isAlive() && mc.player.distanceTo(t) <= cfg.range.get() ? t : null;
+        if (cur != null) {
+            if (cur != thTarget) { thTarget = cur; thHp = thTrail = frac(cur); }
+            thSeen = now;
+        }
+        boolean show = thTarget != null && now - thSeen < 700;
+        thAnim = UI.smooth(thAnim, show ? 1f : 0f, show ? 12f : 10f);
+        if (thTarget == null || thAnim < 0.01f) { if (!show) thTarget = null; return; }
+        LivingEntity t = thTarget;
+        float f = frac(t);
+        thHp = UI.smooth(thHp, f, 14f);
+        thTrail = thTrail < thHp ? thHp : UI.smooth(thTrail, thHp, 3f);
+
+        int w = 250, h = 74, x = UI.width / 2 + 30, y = UI.height / 2 + 24;
+        float e = UI.easeOutBack(thAnim);
+        var mat = ctx.getMatrices();
+        mat.pushMatrix();
+        mat.translate(x + w / 2f, y + h / 2f);
+        mat.scale(0.88f + 0.12f * e, 0.88f + 0.12f * e);
+        mat.translate(-(x + w / 2f), -(y + h / 2f));
+        float prev = UI.alpha;
+        UI.alpha = prev * Math.min(1f, thAnim);
+
+        UI.shadow(ctx, x, y + 6, w, h, 14, 22, 0x70000000);
+        UI.outlineRound(ctx, x, y, w, h, 14, Theme.PANEL_BORDER, 0xE6121318);
+        UI.roundGradient(ctx, x, y, w, h, 14, Theme.withAlpha(Theme.MID, 0x14), 0x00000000);
+        // portrait: player face, or a theme tile with the mob's initial
+        int px = x + 12, py = y + 12, ps = 50;
+        if (t instanceof net.minecraft.client.network.AbstractClientPlayerEntity pl) {
+            UI.round(ctx, px - 2, py - 2, ps + 4, ps + 4, 10, Theme.withAlpha(Theme.MID, 0x55));
+            float hurt = Math.min(1f, t.hurtTime / 10f);
+            int tint = Theme.lerp(0xFFFFFFFF, 0xFFFF6060, hurt);
+            net.minecraft.client.gui.PlayerSkinDrawer.draw(ctx, pl.getSkin(), px, py, ps, UI.a(tint));
+        } else {
+            UI.roundGradient(ctx, px, py, ps, ps, 10, Theme.LIGHT, Theme.DEEP);
+            String n = t.getName().getString();
+            String ini = n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            UI.textCentered(ctx, ini, px + ps / 2f - UI.textWidth(ini, 22, true) / 2f, py, ps, 22, Theme.ON_ACCENT, true);
+        }
+        int tx = px + ps + 14, right = x + w - 14;
+        UI.text(ctx, t.getName().getString(), tx, y + 14, 16, 0xFFFFFFFF, true);
+        String dist = String.format(java.util.Locale.ROOT, "%.1fm", mc.player.distanceTo(t));
+        UI.text(ctx, dist, right - UI.textWidth(dist, 12.5f, false), y + 16, 12.5f, Theme.SUB, false);
+        float hp = t.getHealth() + t.getAbsorptionAmount();
+        String hs = String.format(java.util.Locale.ROOT, "%.1f HP", hp);
+        UI.text(ctx, hs, tx, y + 35, 13, Theme.MID, true);
+        int bw = right - tx, by = y + 54;
+        UI.round(ctx, tx, by, bw, 8, 4, 0xFF2C2D33);
+        if (thTrail > thHp + 0.002f) UI.round(ctx, tx, by, Math.max(8, Math.round(bw * thTrail)), 8, 4, 0xB0F2F2F2);
+        UI.shadow(ctx, tx, by, Math.max(8, Math.round(bw * thHp)), 8, 4, 8, Theme.withAlpha(Theme.MID, 0x50));
+        UI.roundGradient(ctx, tx, by, Math.max(8, Math.round(bw * thHp)), 8, 4, Theme.LIGHT, Theme.DEEP);
+
+        UI.alpha = prev;
+        mat.popMatrix();
+    }
+
+    private static float frac(LivingEntity t) {
+        return Math.max(0f, Math.min(1f, t.getHealth() / Math.max(1f, t.getMaxHealth())));
+    }
+}

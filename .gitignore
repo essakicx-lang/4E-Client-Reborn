@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Loom / dev runs
+run/
+remappedSrc/
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+
+# Built artifacts and screenshots (share these via releases, not git)
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+/screens*/
+/*.png
+
+# OS junk
+.DS_Store
+Thumbs.db
