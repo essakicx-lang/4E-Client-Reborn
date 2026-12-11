@@ -1,0 +1,14 @@
+package dev.xenon.reborn.module;
+
+public enum Category {
+    COMBAT("Combat", "combat"),
+    UTILITIES("Utilities", "utilities"),
+    RENDER("Render", "render"),
+    BASEFINDING("Basefinding", "basefinding"),
+    DONUT("Donut", "donut"),
+    XENON_PLUS("4E+", "xenonplus");
+
+    public final String display;
+    public final String icon;
+    Category(String display, String icon) { this.display = display; this.icon = icon; }
+}

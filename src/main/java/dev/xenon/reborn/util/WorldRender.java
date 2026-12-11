@@ -1,0 +1,134 @@
+package dev.xenon.reborn.util;
+
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderSetup;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexRendering;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShapes;
+import org.joml.Vector3f;
+
+/** Through-wall line rendering for ESP boxes and tracers. */
+public final class WorldRender {
+    private WorldRender() {}
+
+    public static final RenderPipeline ESP_PIPELINE = RenderPipeline.builder(RenderPipelines.RENDERTYPE_LINES_SNIPPET)
+            .withLocation(Identifier.of("xenon", "pipeline/esp_lines"))
+            .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+            .withDepthWrite(false)
+            .build();
+
+    public static final RenderLayer ESP_LINES = RenderLayer.of("xenon_esp_lines", RenderSetup.builder(ESP_PIPELINE).build());
+
+    private static RenderPipeline glowPipeline(String name, boolean xray) {
+        return quadPipeline(name, xray, com.mojang.blaze3d.pipeline.BlendFunction.LIGHTNING); // additive: soft glow
+    }
+
+    private static RenderPipeline quadPipeline(String name, boolean xray, com.mojang.blaze3d.pipeline.BlendFunction blend) {
+        RenderPipeline.Builder b = RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                .withLocation(Identifier.of("xenon", "pipeline/" + name))
+                .withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS)
+                .withBlend(blend)
+                .withCull(false)
+                .withDepthWrite(false);
+        if (xray) b.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST);
+        return b.build();
+    }
+
+    /** Additive, depth-tested translucent quads (glows that sit in the world). */
+    public static final RenderLayer GLOW = RenderLayer.of("xenon_glow", RenderSetup.builder(glowPipeline("glow", false)).translucent().build());
+    /** Normal alpha-blended quads: tints that stay visible on bright ground. */
+    public static final RenderLayer FILL = RenderLayer.of("xenon_fill", RenderSetup.builder(quadPipeline("fill", false, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
+    /** Alpha-blended quads visible through walls (ESP fills). */
+    public static final RenderLayer FILL_XRAY = RenderLayer.of("xenon_fill_xray", RenderSetup.builder(quadPipeline("fill_xray", true, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
+    /** Alpha-blended quads drawn only where something is in front of them: shapes hidden inside the rock. */
+    public static final RenderLayer FILL_BEHIND = RenderLayer.of("xenon_fill_behind", RenderSetup.builder(RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+            .withLocation(Identifier.of("xenon", "pipeline/fill_behind"))
+            .withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS)
+            .withBlend(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)
+            .withCull(false)
+            .withDepthWrite(false)
+            .withDepthTestFunction(DepthTestFunction.GREATER_DEPTH_TEST)
+            .build()).translucent().build());
+    /** Same, but visible through walls. */
+    public static final RenderLayer GLOW_XRAY = RenderLayer.of("xenon_glow_xray", RenderSetup.builder(glowPipeline("glow_xray", true)).translucent().build());
+
+    public static void quad(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d a, int ca, Vec3d b, int cb, Vec3d c, int cc, Vec3d d, int cd) {
+        MatrixStack.Entry e = ms.peek();
+        vc.vertex(e, (float) (a.x - cam.x), (float) (a.y - cam.y), (float) (a.z - cam.z)).color(ca);
+        vc.vertex(e, (float) (b.x - cam.x), (float) (b.y - cam.y), (float) (b.z - cam.z)).color(cb);
+        vc.vertex(e, (float) (c.x - cam.x), (float) (c.y - cam.y), (float) (c.z - cam.z)).color(cc);
+        vc.vertex(e, (float) (d.x - cam.x), (float) (d.y - cam.y), (float) (d.z - cam.z)).color(cd);
+    }
+
+    /** Flat ring band on the XZ plane fading from innerColor at innerR to outerColor at outerR. */
+    public static void band(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, double innerR, double outerR, int innerColor, int outerColor) {
+        int seg = 112;
+        for (int i = 0; i < seg; i++) {
+            double a0 = Math.PI * 2 * i / seg, a1 = Math.PI * 2 * (i + 1) / seg;
+            double c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+            quad(ms, vc, cam,
+                    c.add(c0 * innerR, 0, s0 * innerR), innerColor,
+                    c.add(c0 * outerR, 0, s0 * outerR), outerColor,
+                    c.add(c1 * outerR, 0, s1 * outerR), outerColor,
+                    c.add(c1 * innerR, 0, s1 * innerR), innerColor);
+        }
+    }
+
+    /** Vertical cylinder wall from y0 (colour c0) to y1 (colour c1). */
+    public static void cylinder(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, double r, double y0, double y1, int c0, int c1) {
+        int seg = 72;
+        for (int i = 0; i < seg; i++) {
+            double a0 = Math.PI * 2 * i / seg, a1 = Math.PI * 2 * (i + 1) / seg;
+            double x0 = Math.cos(a0) * r, z0 = Math.sin(a0) * r, x1 = Math.cos(a1) * r, z1 = Math.sin(a1) * r;
+            quad(ms, vc, cam,
+                    c.add(x0, y0, z0), c0, c.add(x1, y0, z1), c0,
+                    c.add(x1, y1, z1), c1, c.add(x0, y1, z0), c1);
+        }
+    }
+
+    /** Box in world coordinates, drawn relative to the camera. */
+    public static void box(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box box, int color, float width) {
+        VertexRendering.drawOutline(ms, vc, VoxelShapes.cuboid(0, 0, 0, box.getLengthX(), box.getLengthY(), box.getLengthZ()),
+                box.minX - cam.x, box.minY - cam.y, box.minZ - cam.z, color, width);
+    }
+
+    /**
+     * Camera-facing ribbon through the points: widths and colours per point. Used for glowing trails and comets.
+     */
+    public static void ribbon(MatrixStack ms, VertexConsumer vc, Vec3d cam, java.util.List<Vec3d> pts, double[] widths, int[] colors) {
+        for (int i = 1; i < pts.size(); i++) {
+            Vec3d a = pts.get(i - 1), b = pts.get(i);
+            Vec3d dir = b.subtract(a);
+            if (dir.lengthSquared() < 1e-8) continue;
+            Vec3d sa = dir.crossProduct(a.subtract(cam)).normalize(), sb = dir.crossProduct(b.subtract(cam)).normalize();
+            Vec3d oa = sa.multiply(widths[i - 1] / 2), ob = sb.multiply(widths[i] / 2);
+            quad(ms, vc, cam, a.subtract(oa), colors[i - 1], a.add(oa), colors[i - 1], b.add(ob), colors[i], b.subtract(ob), colors[i]);
+        }
+    }
+
+    /** All six faces of a box, one colour. */
+    public static void boxFill(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box b, int c) {
+        Vec3d a = new Vec3d(b.minX, b.minY, b.minZ), B = new Vec3d(b.maxX, b.minY, b.minZ), C = new Vec3d(b.maxX, b.minY, b.maxZ), D = new Vec3d(b.minX, b.minY, b.maxZ);
+        Vec3d e = new Vec3d(b.minX, b.maxY, b.minZ), f = new Vec3d(b.maxX, b.maxY, b.minZ), g = new Vec3d(b.maxX, b.maxY, b.maxZ), h = new Vec3d(b.minX, b.maxY, b.maxZ);
+        quad(ms, vc, cam, a, c, B, c, C, c, D, c);
+        quad(ms, vc, cam, e, c, f, c, g, c, h, c);
+        quad(ms, vc, cam, a, c, B, c, f, c, e, c);
+        quad(ms, vc, cam, B, c, C, c, g, c, f, c);
+        quad(ms, vc, cam, C, c, D, c, h, c, g, c);
+        quad(ms, vc, cam, D, c, a, c, e, c, h, c);
+    }
+
+    public static void line(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d a, Vec3d b, int color, float width) {
+        MatrixStack.Entry e = ms.peek();
+        Vector3f n = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z)).normalize();
+        vc.vertex(e, (float) (a.x - cam.x), (float) (a.y - cam.y), (float) (a.z - cam.z)).color(color).normal(e, n).lineWidth(width);
+        vc.vertex(e, (float) (b.x - cam.x), (float) (b.y - cam.y), (float) (b.z - cam.z)).color(color).normal(e, n).lineWidth(width);
+    }
+}

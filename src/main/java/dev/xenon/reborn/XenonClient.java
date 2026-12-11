@@ -1,0 +1,83 @@
+package dev.xenon.reborn;
+
+import dev.xenon.reborn.config.Config;
+import dev.xenon.reborn.gui.ClickGuiScreen;
+import dev.xenon.reborn.hud.XenonHud;
+import dev.xenon.reborn.module.Module;
+import dev.xenon.reborn.module.ModuleManager;
+import dev.xenon.reborn.module.modules.Notifications;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+
+public class XenonClient implements ClientModInitializer {
+    public static final String MOD_ID = "xenon";
+    public static final Logger LOGGER = LoggerFactory.getLogger("4E Client Reborn");
+    public static final Identifier LOGO = Identifier.of(MOD_ID, "textures/logo.png");
+    public static String VERSION = "1.0.0";
+
+    @Override
+    public void onInitializeClient() {
+        FabricLoader.getInstance().getModContainer(MOD_ID).ifPresent(c ->
+                VERSION = c.getMetadata().getVersion().getFriendlyString().split("\\+")[0]);
+        ModuleManager.init();
+        ClickGuiScreen.get();
+        Config.load();
+
+        HudElementRegistry.addLast(Identifier.of(MOD_ID, "hud"), (ctx, tick) -> dev.xenon.reborn.util.UI.safe(ctx, "HUD", () -> XenonHud.render(ctx, tick)));
+        HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
+                dev.xenon.reborn.hud.CrosshairRenderer::wrap);
+        net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> guard("world rendering", () -> dev.xenon.reborn.hud.WorldOverlay.render(ctx)));
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> Config.save());
+        LOGGER.info("4E Client Reborn {} loaded", VERSION);
+    }
+
+    /** Called from KeyboardMixin for every key press while no screen is open. */
+    public static void onKeyPress(int key) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        for (Module m : ModuleManager.all()) {
+            if (m.getKey() != key) continue;
+            m.toggle();
+            Notifications n = ModuleManager.get(Notifications.class);
+            if (n.isEnabled() && m != ModuleManager.get(dev.xenon.reborn.module.modules.ClickGui.class)) n.push(m);
+            if (mc.player != null && n.isEnabled() && n.chat.get() && m.isVisible()) {
+                mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD)
+                        .append(Text.literal(m.getName() + " ").formatted(Formatting.WHITE))
+                        .append(m.isEnabled() ? Text.literal("enabled").formatted(Formatting.YELLOW)
+                                : Text.literal("disabled").formatted(Formatting.GRAY)));
+            }
+        }
+    }
+
+    private void tick(MinecraftClient mc) {
+        guard("effects", () -> dev.xenon.reborn.hud.Effects.tick(mc));
+        guard("chunk scanner", () -> dev.xenon.reborn.util.ChunkScanner.tick(mc));
+        guard("chunk alerts", () -> ModuleManager.get(dev.xenon.reborn.module.modules.ChunkFinder.class).checkAlerts());
+        if (mc.player != null) for (Module m : ModuleManager.all()) if (m.isEnabled()) m.safeTick();
+    }
+
+    private static final java.util.Set<String> FAILED = new java.util.HashSet<>();
+
+    /** Runs a piece of client work, logging the first failure of each kind instead of crashing the game. */
+    public static void guard(String what, Runnable r) {
+        try {
+            r.run();
+        } catch (Throwable t) {
+            failed(what, t);
+        }
+    }
+
+    public static void failed(String what, Throwable t) {
+        if (FAILED.add(what)) LOGGER.error("4E {} failed (further errors from it are not logged)", what, t);
+    }
+}

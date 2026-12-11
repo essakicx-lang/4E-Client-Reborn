@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "xenon",
+  "version": "${version}",
+  "name": "4E Client Reborn",
+  "description": "4E Client Reborn - a client-side utility mod with themed GUIs and visuals.",
+  "authors": [
+    "love"
+  ],
+  "license": "All-Rights-Reserved",
+  "icon": "assets/xenon/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.xenon.reborn.XenonClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    "xenon.mixins.json"
+  ],
+  "accessWidener": "xenon.accesswidener"
+}
