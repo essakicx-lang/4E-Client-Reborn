@@ -151,11 +151,33 @@ public class PanelGuiScreen extends Screen {
         // profile
         int py = y + H - 66;
         UI.round(ctx, x + 14, py, SIDE - 28, 50, 12, 0x0FFFFFFF);
-        UI.roundGradient(ctx, x + 24, py + 10, 30, 30, 15, Theme.LIGHT, Theme.DEEP);
-        String name = client != null ? client.getSession().getUsername() : "Player";
-        UI.textCentered(ctx, name.substring(0, 1).toUpperCase(Locale.ROOT), x + 34, py + 10, 30, 14, Theme.ON_ACCENT, true);
-        UI.text(ctx, name, x + 64, py + 10, 14, 0xFFFFFFFF, true);
-        UI.text(ctx, "Local profile", x + 64, py + 28, 11.5f, Theme.SUB, false);
+        // your Discord name and picture when Discord is running (hidden in StreamerMode), else your Minecraft name
+        boolean streamer = dev.xenon.reborn.module.ModuleManager.get(dev.xenon.reborn.module.modules.StreamerMode.class).isEnabled();
+        if (!streamer) dev.xenon.reborn.util.DiscordProfile.request();
+        var du = streamer ? null : dev.xenon.reborn.util.DiscordProfile.user();
+        String mcName = client != null ? client.getSession().getUsername() : "Player";
+        String name = du != null ? du.displayName() : mcName;
+        String sub = du != null ? "@" + du.username() : "Local profile";
+        if (du != null) {
+            UI.roundGradient(ctx, x + 22, py + 8, 34, 34, 17, Theme.LIGHT, Theme.DEEP); // theme ring round the picture
+            UI.round(ctx, x + 23, py + 9, 32, 32, 16, Theme.surface(0xFF));
+        }
+        if (du == null || !dev.xenon.reborn.util.DiscordProfile.drawAvatar(ctx, x + 24, py + 10, 30)) {
+            UI.roundGradient(ctx, x + 24, py + 10, 30, 30, 15, Theme.LIGHT, Theme.DEEP);
+            String ini = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
+            UI.textCentered(ctx, ini, x + 39 - UI.textWidth(ini, 14, true) / 2f, py + 10, 30, 14, Theme.ON_ACCENT, true);
+        }
+        int maxW = SIDE - 28 - 60;
+        UI.text(ctx, fit(name, maxW, 14, true), x + 64, py + 10, 14, 0xFFFFFFFF, true);
+        UI.text(ctx, fit(sub, maxW, 11.5f, false), x + 64, py + 28, 11.5f, Theme.SUB, false);
+    }
+
+    /** Cuts text down with an ellipsis so it fits in {@code max} design pixels. */
+    private static String fit(String s, float max, float size, boolean bold) {
+        if (UI.textWidth(s, size, bold) <= max) return s;
+        int n = s.length();
+        while (n > 1 && UI.textWidth(s.substring(0, n) + "...", size, bold) > max) n--;
+        return s.substring(0, n).stripTrailing() + "...";
     }
 
     private void item(DrawContext ctx, int x, int y, String label, String icon, String id, int mx, int my) {

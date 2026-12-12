@@ -33,7 +33,7 @@ public final class CaveLabels {
             distance = Math.round(dist) + "m";
             if (m.tunnel) {
                 CaveMap.Tunnel t = m.path;
-                title = "Tunnel";
+                title = t.size() + " Tunnel";
                 value = t.length() + (t.edge() ? "+" : "") + " long";
                 detail = t.direction() + "  ·  Y " + t.floorY() + "  ·  " + t.ends();
             } else {

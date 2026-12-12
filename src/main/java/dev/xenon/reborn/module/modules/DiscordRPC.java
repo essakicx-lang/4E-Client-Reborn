@@ -104,11 +104,39 @@ public class DiscordRPC extends Module {
         p.write(b.array());
     }
 
-    private static void readFrame(Pipe p) throws IOException {
+    /** Reads one message; returns its JSON, or null if it wasn't JSON we could read. */
+    private static JsonObject readFrame(Pipe p) throws IOException {
         ByteBuffer h = ByteBuffer.wrap(p.read(8)).order(ByteOrder.LITTLE_ENDIAN);
         h.getInt();
         int len = h.getInt();
-        if (len > 0 && len < 1 << 20) p.read(len);
+        if (len <= 0 || len >= 1 << 20) throw new IOException("bad frame length " + len);
+        byte[] body = p.read(len);
+        try {
+            return com.google.gson.JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static JsonObject handshake(Pipe p, String id) throws IOException {
+        JsonObject hs = new JsonObject();
+        hs.addProperty("v", 1);
+        hs.addProperty("client_id", id);
+        send(p, 0, hs);
+        return readFrame(p); // READY, with the signed-in user
+    }
+
+    /** Connects, says hello, reads READY and leaves again. Null if Discord isn't running. Used for the profile card. */
+    public static JsonObject helloOnce() {
+        String id = appId();
+        try (Pipe p = open()) {
+            if (p == null) return null;
+            JsonObject ready = handshake(p, id);
+            try { send(p, 2, new JsonObject()); } catch (IOException ignored) {} // CLOSE
+            return ready;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void loop() {
@@ -120,11 +148,8 @@ public class DiscordRPC extends Module {
         while (running) {
             try (Pipe p = open()) {
                 if (p == null) { Thread.sleep(15000); continue; }
-                JsonObject hs = new JsonObject();
-                hs.addProperty("v", 1);
-                hs.addProperty("client_id", id);
-                send(p, 0, hs);
-                readFrame(p); // READY
+                JsonObject ready = handshake(p, id);
+                if (ready != null) dev.xenon.reborn.util.DiscordProfile.onReady(ready);
                 while (running) {
                     send(p, 1, activity());
                     readFrame(p);

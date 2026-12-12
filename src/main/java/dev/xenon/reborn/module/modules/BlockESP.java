@@ -18,6 +18,7 @@ public class BlockESP extends Module {
     public final BooleanSetting spawner = add(new BooleanSetting("Spawners", true));
     public final BooleanSetting amethyst = add(new BooleanSetting("Budding Amethyst", false));
     public final BooleanSetting tracers = add(new BooleanSetting("Tracers", false));
+    public final dev.xenon.reborn.setting.ModeSetting tracerOrigin = add(new dev.xenon.reborn.setting.ModeSetting("Tracer Origin", "Crosshair", "Crosshair", "Body", "Feet"));
     public final dev.xenon.reborn.setting.NumberSetting range = add(new dev.xenon.reborn.setting.NumberSetting("Range", 48, 8, 160, 4));
     public BlockESP() { super("BlockESP", "Highlights chosen blocks (ores, debris, spawners) through walls.", Category.RENDER); }
 

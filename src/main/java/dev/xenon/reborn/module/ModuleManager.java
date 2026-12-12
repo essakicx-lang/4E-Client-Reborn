@@ -63,6 +63,7 @@ public final class ModuleManager {
         MODULES.add(new SessionTimer());
         MODULES.add(new StreamerMode());
         MODULES.add(new AntiAFK());
+        MODULES.add(new AdminList());
         // Xenon+
         MODULES.add(new Hud());
         MODULES.add(new ClickGui());

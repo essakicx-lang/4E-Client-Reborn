@@ -22,7 +22,7 @@ import java.util.concurrent.Future;
 
 /**
  * Maps the caves in the chunks around you: their walls lit up through the rock, the big caverns rated 1 to 7, and
- * straight 3x3 tunnels that players dug. Only reads chunks your game has already loaded.
+ * straight 1x2, 2x2 and 3x3 tunnels that players dug (mineshafts and other generated corridors are left out). Only reads chunks your game has already loaded.
  */
 public class CaveAnalyzer extends Module {
     public final NumberSetting range = add(new NumberSetting("Range", 4, 2, 8, 1));
@@ -36,12 +36,15 @@ public class CaveAnalyzer extends Module {
     public final NumberSetting maxCaves = add(new NumberSetting("Max Caves", 6, 1, 16, 1));
     public final BooleanSetting tunnels = add(new BooleanSetting("Tunnels", true));
     public final NumberSetting minTunnel = add(new NumberSetting("Min Tunnel Length", 12, 8, 48, 1));
+    public final BooleanSetting t1x2 = add(new BooleanSetting("1x2 Tunnels", true));
+    public final BooleanSetting t2x2 = add(new BooleanSetting("2x2 Tunnels", true));
+    public final BooleanSetting t3x3 = add(new BooleanSetting("3x3 Tunnels", true));
     public final BooleanSetting alerts = add(new BooleanSetting("Tunnel Alerts", true));
     public final BooleanSetting beams = add(new BooleanSetting("Beams", true));
     public final BooleanSetting labels = add(new BooleanSetting("Labels", true));
 
     public CaveAnalyzer() {
-        super("Cave Analyzer", "Lights up cave walls through the rock, rates big caves 1-7 and finds 3x3 tunnels players dug.", Category.BASEFINDING);
+        super("Cave Analyzer", "Lights up caves through rock, rates big caves 1-7 and finds 1x2, 2x2 and 3x3 tunnels.", Category.BASEFINDING);
     }
 
     /** Something drawn in the world: a cave or a tunnel, with a smoothed position and fade. */
@@ -113,7 +116,8 @@ public class CaveAnalyzer extends Module {
         // which caves are shown can change without working everything out again
         int pick = Objects.hash(caves.get(), minRating.get(), maxCaves.get());
         if (pick != pickHash) { pickHash = pick; if (result != null) pick(result); }
-        int hash = Objects.hash(r, walls.get(), detail.get(), tunnels.get(), minTunnel.get());
+        int sizes = (t1x2.get() ? CaveMap.T_1X2 : 0) | (t2x2.get() ? CaveMap.T_2X2 : 0) | (t3x3.get() ? CaveMap.T_3X3 : 0);
+        int hash = Objects.hash(r, walls.get(), detail.get(), tunnels.get(), minTunnel.get(), sizes);
         if (hash != settingsHash) { settingsHash = hash; dirty = true; }
         if (me.x != centerCx || me.z != centerCz) dirty = true; // the grid is centred on your chunk
         long now = System.currentTimeMillis();
@@ -130,7 +134,7 @@ public class CaveAnalyzer extends Module {
             });
             CaveMap.Request req = new CaveMap.Request(new HashMap<>(snapshots), me.x, me.z, r, bottom, top,
                     walls.get(), detail.is("Smooth") ? 2 : 4, detail.is("Smooth") ? 40000 : 24000,
-                    mc.player.getX(), mc.player.getY(), mc.player.getZ(), tunnels.get(), minTunnel.get().intValue());
+                    mc.player.getX(), mc.player.getY(), mc.player.getZ(), tunnels.get(), minTunnel.get().intValue(), sizes);
             task = exec.submit(() -> CaveMap.analyze(req));
         }
     }
@@ -210,7 +214,7 @@ public class CaveAnalyzer extends Module {
         for (int i = 0; i < Math.min(3, fresh.size()); i++) {
             CaveMap.Tunnel t = fresh.get(i);
             String where = (int) Math.floor(t.cx()) + " " + t.floorY() + " " + (int) Math.floor(t.cz());
-            String msg = "Tunnel " + t.length() + (t.edge() ? "+" : "") + " long, " + t.direction() + ", at " + where;
+            String msg = t.size() + " tunnel " + t.length() + (t.edge() ? "+" : "") + " long, " + t.direction() + ", at " + where;
             chat(msg);
             ModuleManager.get(Notifications.class).alert(this, msg);
         }

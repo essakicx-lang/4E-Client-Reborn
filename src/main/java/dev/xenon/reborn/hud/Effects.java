@@ -163,16 +163,20 @@ public final class Effects {
         return !mc.world.getBlockState(n).isSideSolidFullSquare(mc.world, n, d.getOpposite());
     }
 
-    /** Corners of every exposed face of a block, pushed out a hair so they don't z-fight; {@code lift} raises the top. */
-    private static List<Vec3d[]> faces(Surface b, double lift) {
+    /**
+     * Corners of every exposed face of a block, pushed out a hair so they don't z-fight. {@code lift} stretches the
+     * top up (the ripple); {@code rise} moves the whole highlight up (Lift Blocks), which bares all four sides.
+     */
+    private static List<Vec3d[]> faces(Surface b, double lift, double rise) {
         double e = 0.004;
-        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y, y1 = b.y + b.top + e + lift;
+        int fl = rise > 0.003 ? b.faces | F_N | F_S | F_W | F_E : b.faces;
+        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y + rise, y1 = b.y + b.top + e + lift + rise;
         List<Vec3d[]> f = new ArrayList<>(5);
-        if ((b.faces & F_UP) != 0) f.add(new Vec3d[]{new Vec3d(x0, y1, z0), new Vec3d(x1, y1, z0), new Vec3d(x1, y1, z1), new Vec3d(x0, y1, z1)});
-        if ((b.faces & F_N) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z0), new Vec3d(x1, y0, z0), new Vec3d(x1, y1, z0), new Vec3d(x0, y1, z0)});
-        if ((b.faces & F_S) != 0) f.add(new Vec3d[]{new Vec3d(x1, y0, z1), new Vec3d(x0, y0, z1), new Vec3d(x0, y1, z1), new Vec3d(x1, y1, z1)});
-        if ((b.faces & F_W) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z1), new Vec3d(x0, y0, z0), new Vec3d(x0, y1, z0), new Vec3d(x0, y1, z1)});
-        if ((b.faces & F_E) != 0) f.add(new Vec3d[]{new Vec3d(x1, y0, z0), new Vec3d(x1, y0, z1), new Vec3d(x1, y1, z1), new Vec3d(x1, y1, z0)});
+        if ((fl & F_UP) != 0) f.add(new Vec3d[]{new Vec3d(x0, y1, z0), new Vec3d(x1, y1, z0), new Vec3d(x1, y1, z1), new Vec3d(x0, y1, z1)});
+        if ((fl & F_N) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z0), new Vec3d(x1, y0, z0), new Vec3d(x1, y1, z0), new Vec3d(x0, y1, z0)});
+        if ((fl & F_S) != 0) f.add(new Vec3d[]{new Vec3d(x1, y0, z1), new Vec3d(x0, y0, z1), new Vec3d(x0, y1, z1), new Vec3d(x1, y1, z1)});
+        if ((fl & F_W) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z1), new Vec3d(x0, y0, z0), new Vec3d(x0, y1, z0), new Vec3d(x0, y1, z1)});
+        if ((fl & F_E) != 0) f.add(new Vec3d[]{new Vec3d(x1, y0, z0), new Vec3d(x1, y0, z1), new Vec3d(x1, y1, z1), new Vec3d(x1, y1, z0)});
         return f;
     }
 
@@ -237,15 +241,25 @@ public final class Effects {
             int c = Theme.withAlpha(h.bedrock() ? 0xFF3BE07A : Theme.MID, 0x48);
             WorldRender.boxFill(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02), c);
         }
+        Shockwave sw = ModuleManager.get(Shockwave.class);
         for (BlockWave w : BLOCK_WAVES) {
             double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
                 float k = intensity(w, b, t);
-                if (k <= 0.01f) continue;
+                double rise = rise(sw, w, b, t);
+                if (k <= 0.01f && rise <= 0.003) continue;
                 float h = heat(fr, b); // white-hot right at the wave front
+                if (rise > 0.01 && (b.faces & F_UP) != 0) { // the lifted tile casts a soft shadow on the block it left
+                    double y = b.y + b.top + 0.003;
+                    int sh = Theme.withAlpha(0xFF000000, (int) (110 * Math.min(1, rise / 0.35) * (1 - t)));
+                    WorldRender.quad(ms, vc, cam, new Vec3d(b.x, y, b.z), sh, new Vec3d(b.x + 1, y, b.z), sh,
+                            new Vec3d(b.x + 1, y, b.z + 1), sh, new Vec3d(b.x, y, b.z + 1), sh);
+                }
                 int base = Theme.lerp(Theme.LIGHT, Theme.MID, (float) Math.min(1, b.dist / w.radius));
-                int c = glow(Theme.lerp(base, 0xFFFFFFFF, h * 0.5f), k * (0.2f + 0.1f * h));
-                for (Vec3d[] f : faces(b, lift(fr, b, t))) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
+                float kk = Math.max(k, rise > 0.003 ? 0.6f * (float) (1 - t) : 0);
+                // risen tiles keep more of the theme colour so a whole ring of them doesn't wash out to white
+                int c = glow(Theme.lerp(base, 0xFFFFFFFF, h * (rise > 0.003 ? 0.2f : 0.5f)), kk * (0.2f + 0.1f * h + (rise > 0.003 ? 0.14f : 0)));
+                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift(fr, b, t), rise)) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
             }
         }
     }
@@ -262,19 +276,21 @@ public final class Effects {
             else shockGlow(ms, vc, cam, w, t);
         }
         BLOCK_WAVES.removeIf(w -> now - w.start > w.life);
-        boolean pillars = ModuleManager.get(Shockwave.class).pillars.get();
+        Shockwave sw = ModuleManager.get(Shockwave.class);
+        boolean pillars = sw.pillars.get();
         for (BlockWave w : BLOCK_WAVES) {
             double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
-                float k = intensity(w, b, t);
+                double rise = rise(sw, w, b, t);
+                float k = Math.max(intensity(w, b, t), rise > 0.003 ? 0.6f * (float) (1 - t) : 0);
                 if (k <= 0.01f) continue;
                 float h = heat(fr, b);
-                double lift = lift(fr, b, t);
-                int c = Theme.lerp(Theme.lerp(Theme.LIGHT, Theme.DEEP, (float) Math.min(1, b.dist / w.radius)), 0xFFFFFFFF, h * 0.55f);
+                double lift = rise > 0.003 ? rise : lift(fr, b, t);
+                int c = Theme.lerp(Theme.lerp(Theme.LIGHT, Theme.DEEP, (float) Math.min(1, b.dist / w.radius)), 0xFFFFFFFF, h * (rise > 0.003 ? 0.25f : 0.55f));
                 int rim = glow(c, k * 0.55f + h * 0.2f);
                 if (h > 0.85f && Math.random() < 0.03) // embers kicked up by the front
                     Sparks.ember(new Vec3d(b.x + Math.random(), b.y + b.top + lift + 0.05, b.z + Math.random()), Theme.lerp(Theme.LIGHT, 0xFFFFFFFF, 0.3f));
-                for (Vec3d[] f : faces(b, lift)) { // glowing rim: bright at the edges, fading toward the face centre
+                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift, rise)) { // glowing rim: bright at the edges, fading toward the face centre
                     Vec3d mid = f[0].add(f[1]).add(f[2]).add(f[3]).multiply(0.25);
                     Vec3d[] in = new Vec3d[4];
                     for (int q = 0; q < 4; q++) in[q] = f[q].lerp(mid, 0.3);
@@ -519,6 +535,24 @@ public final class Effects {
         return 0.16 * Math.exp(-d * d / 0.35) * (1 - t);
     }
 
+    /**
+     * Lift Blocks: how far a block's highlight has risen. Each block starts when the front reaches it, so the near
+     * ones go first and the wave rolls outwards; it pops up fast, settles back down, then gives one small bounce.
+     */
+    private static double rise(Shockwave sw, BlockWave w, Surface b, double t) {
+        if (!sw.lift.get()) return 0;
+        double span = w.radius + w.trail, reach = Math.min(1, b.dist / span);
+        double tb = (1 - Math.sqrt(1 - reach)) / 1.6;          // when the front gets here (inverse of front())
+        double x = ((t - tb) * w.life + 40) / 520.0;            // 0..1 over about half a second
+        if (x <= 0) return 0;
+        double h;
+        if (x < 0.3) { double u = x / 0.3; h = 1 - (1 - u) * (1 - u) * (1 - u); }
+        else if (x < 1) { double u = (x - 0.3) / 0.7; h = 1 - u * u * (3 - 2 * u); }
+        else if (x < 1.45) h = 0.16 * Math.sin((x - 1) / 0.45 * Math.PI);
+        else return 0;
+        return sw.liftHeight.get() * h * (1 - t * t * t);
+    }
+
     /** How lit a block is: bright as the wave front reaches it, fading over the trail behind the front. */
     private static float intensity(BlockWave w, Surface b, double t) {
         double tt = Math.min(1, t * 1.6);
@@ -545,13 +579,15 @@ public final class Effects {
             int c = Theme.withAlpha(h.bedrock() ? 0xFF3BE07A : Theme.LIGHT, 230);
             WorldRender.glowBox(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02).expand(0.002, 0, 0.002), c, 2f);
         }
-        if (ModuleManager.get(Shockwave.class).outline.get()) for (BlockWave w : BLOCK_WAVES) {
+        Shockwave sw = ModuleManager.get(Shockwave.class);
+        if (sw.outline.get()) for (BlockWave w : BLOCK_WAVES) {
             double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
-                float k = intensity(w, b, t);
+                double rise = rise(sw, w, b, t);
+                float k = Math.max(intensity(w, b, t), rise > 0.003 ? 0.7f * (float) (1 - t) : 0);
                 if (k <= 0.03f) continue;
                 int c = Theme.withAlpha(Theme.lerp(0xFFFFF6B0, Theme.LIGHT, Math.min(1, b.dist / w.radius)), (int) (255 * k));
-                for (Vec3d[] f : faces(b, lift(fr, b, t)))
+                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift(fr, b, t), rise))
                     for (int q = 0; q < 4; q++) WorldRender.line(ms, vc, cam, f[q], f[(q + 1) % 4], c, 1.5f);
             }
         }

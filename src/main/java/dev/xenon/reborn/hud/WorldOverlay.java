@@ -65,12 +65,16 @@ public final class WorldOverlay {
         Effects.renderGlow(ms, ctx.consumers().getBuffer(WorldRender.GLOW), cam, td);
         Effects.renderLines(ms, ctx.consumers().getBuffer(net.minecraft.client.render.RenderLayers.lines()), cam);
         Effects.renderTarget(ms, ctx.consumers().getBuffer(WorldRender.GLOW_XRAY), null, cam, td);
-        Vec3d eye = cam.add(mc.player.getRotationVec(td).multiply(0.5));
         // gather first, then draw each render layer in one go (switching layers mid-way would close the buffer)
-        record Outline(Box box, int color, int fillColor, float k) {}
+        // flat: one even fill (StorageESP); otherwise the fill fades from the base to the lid. color 0 = no outline
+        record Outline(Box box, int color, int fillColor, float k, boolean flat) {
+            Outline(Box box, int color, int fillColor, float k) { this(box, color, fillColor, k, false); }
+        }
         long now = System.currentTimeMillis();
         if (++frame % 60 == 0) SEEN.values().removeIf(v -> frame - v[1] > 30);
-        record Line(Vec3d a, Vec3d b, int color, float width) {}
+        record Line(Vec3d a, Vec3d b, int color, float width, boolean glow) {
+            Line(Vec3d a, Vec3d b, int color, float width) { this(a, b, color, width, false); }
+        }
         java.util.List<Outline> boxes = new java.util.ArrayList<>();
         java.util.List<Line> lines = new java.util.ArrayList<>();
         java.util.List<Vec3d[]> chunkQuads = new java.util.ArrayList<>();
@@ -86,35 +90,41 @@ public final class WorldOverlay {
             }
         }
         if (pe.isEnabled() && pe.tracers.get()) {
+            Vec3d from = dev.xenon.reborn.util.Projection.tracerStart(pe.tracerOrigin.get(), td);
             for (Entity e : mc.world.getEntities()) {
                 if (!(e instanceof PlayerEntity p) || p == mc.player || !p.isAlive()) continue;
                 Vec3d pos = e.getLerpedPos(td).add(0, e.getHeight() / 2, 0);
                 float dist = mc.player.distanceTo(e);
                 int color = Theme.lerp(0xFFFF4040, Theme.MID, Math.min(1, dist / 40.0));
-                lines.add(new Line(eye, pos, color, pe.tracerWidth.get().floatValue()));
+                lines.add(new Line(from, pos, color, pe.tracerWidth.get().floatValue(), true));
             }
         }
 
         StorageESP se = ModuleManager.get(StorageESP.class);
         if (se.isEnabled()) {
-            int r = mc.options.getClampedViewDistance();
-            ChunkPos me = mc.player.getChunkPos();
+            int r = Math.min(se.range.get().intValue(), mc.options.getClampedViewDistance());
+            int fillA = (int) Math.round(255 * se.opacity.get());
+            Vec3d from = dev.xenon.reborn.util.Projection.tracerStart(se.tracerOrigin.get(), td);
+            ChunkPos me = new ChunkPos(BlockPos.ofFloored(cam)); // around the camera, so it works in freecam
             for (int cx = me.x - r; cx <= me.x + r; cx++) for (int cz = me.z - r; cz <= me.z + r; cz++) {
                 if (!(mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false) instanceof WorldChunk chunk)) continue;
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
                     int c = se.color(be);
                     if (c == 0) continue;
+                    Box real = StorageESP.box(mc.world, be);
+                    if (real == null) continue; // second half of a double chest
                     float a = appear(be.getPos().asLong() * 31 + 1, now);
-                    Box box = pop(new Box(be.getPos()).contract(0.0625), a);
+                    Box box = pop(real.expand(0.002), a);
                     float k = shown(a) * distFade(cam, box);
-                    boxes.add(new Outline(box, c, se.fill.get() ? Theme.withAlpha(c, 0x34) : 0, k));
-                    if (se.tracers.get()) lines.add(new Line(eye, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xB0), k), 1.5f));
+                    boxes.add(new Outline(box, se.outline.get() ? c : 0, Theme.withAlpha(c, fillA), k, true));
+                    if (se.tracers.get()) lines.add(new Line(from, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xC8), k), 1.5f, true));
                 }
             }
         }
 
         BlockESP bes = ModuleManager.get(BlockESP.class);
         if (bes.isEnabled()) {
+            Vec3d from = dev.xenon.reborn.util.Projection.tracerStart(bes.tracerOrigin.get(), td);
             double maxSq = bes.range.get() * bes.range.get();
             Vec3d me = mc.player.getEntityPos();
             for (ChunkScanner.Result res : ChunkScanner.results().values()) for (BlockPos p : res.blocks) {
@@ -126,7 +136,7 @@ public final class WorldOverlay {
                 Box box = pop(new Box(p), a);
                 float k = shown(a) * distFade(cam, box);
                 boxes.add(new Outline(box, c, Theme.withAlpha(c, 0x2C), k));
-                if (bes.tracers.get()) lines.add(new Line(eye, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xB0), k), 1.5f));
+                if (bes.tracers.get()) lines.add(new Line(from, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xC8), k), 1.5f, true));
             }
         }
 
@@ -188,6 +198,7 @@ public final class WorldOverlay {
         // fills are stronger at the base and fade towards the lid
         for (Outline o : boxes) if (o.fillColor != 0) {
             float base = (o.fillColor >>> 24) * o.k;
+            if (o.flat) { WorldRender.boxFill(ms, fill, cam, o.box, Theme.withAlpha(o.fillColor, Math.round(base))); continue; }
             WorldRender.boxFill(ms, fill, cam, o.box, Theme.withAlpha(o.fillColor, Math.min(255, Math.round(base * 1.6f))),
                     Theme.withAlpha(o.fillColor, Math.round(base * 0.35f)));
         }
@@ -199,7 +210,9 @@ public final class WorldOverlay {
             }
         }
         VertexConsumer vc = ctx.consumers().getBuffer(WorldRender.ESP_LINES);
-        for (Outline o : boxes) WorldRender.glowBox(ms, vc, cam, o.box, WorldRender.fade(o.color, o.k), 2f);
+        for (Outline o : boxes) if (o.color != 0) WorldRender.glowBox(ms, vc, cam, o.box, WorldRender.fade(o.color, o.k), o.flat ? 1.6f : 2f);
+        // tracers get a soft halo under the crisp line so they read on bright and dark ground alike
+        for (Line l : lines) if (l.glow) WorldRender.line(ms, vc, cam, l.a, l.b, WorldRender.fade(l.color, 0.22f), l.width * 3.2f);
         for (Line l : lines) WorldRender.line(ms, vc, cam, l.a, l.b, l.color, l.width);
     }
 }

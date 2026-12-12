@@ -17,7 +17,7 @@ import java.util.Map;
  * On the game thread each loaded chunk is turned into a {@link Snapshot}: one bit per block telling whether it is open
  * space under the surface. Everything else ({@link #analyze}) only reads those snapshots, so it runs on a background
  * thread: it stitches the chunks around you into one grid, builds the cave wall mesh, measures the open caverns and
- * looks for straight 3x3 tunnels.
+ * looks for straight 1x2, 2x2 and 3x3 tunnels.
  */
 public final class CaveMap {
     private CaveMap() {}
@@ -34,12 +34,29 @@ public final class CaveMap {
     public static final class Snapshot {
         public final int cx, cz, bottomY, topY;
         final long[] bits; // index (y - bottomY) * 256 + z * 16 + x
+        final int[] marks; // same indexes: blocks that only generated structures use (mineshaft fences, cobwebs...)
 
-        Snapshot(int cx, int cz, int bottomY, int topY, long[] bits) {
-            this.cx = cx; this.cz = cz; this.bottomY = bottomY; this.topY = topY; this.bits = bits;
+        Snapshot(int cx, int cz, int bottomY, int topY, long[] bits, int[] marks) {
+            this.cx = cx; this.cz = cz; this.bottomY = bottomY; this.topY = topY; this.bits = bits; this.marks = marks;
         }
 
-        public boolean sameAs(Snapshot o) { return o != null && o.bottomY == bottomY && o.topY == topY && Arrays.equals(bits, o.bits); }
+        public boolean sameAs(Snapshot o) {
+            return o != null && o.bottomY == bottomY && o.topY == topY && Arrays.equals(bits, o.bits) && Arrays.equals(marks, o.marks);
+        }
+    }
+
+    /**
+     * Blocks that give away a generated structure rather than a player's tunnel: mineshaft supports and cobwebs,
+     * stronghold mossy/cracked/infested bricks and trial chamber tuff.
+     */
+    public static boolean structure(BlockState s) {
+        if (s.isAir()) return false;
+        net.minecraft.block.Block b = s.getBlock();
+        return s.isIn(net.minecraft.registry.tag.BlockTags.WOODEN_FENCES) || b == net.minecraft.block.Blocks.COBWEB
+                || b == net.minecraft.block.Blocks.MOSSY_STONE_BRICKS || b == net.minecraft.block.Blocks.CRACKED_STONE_BRICKS
+                || b instanceof net.minecraft.block.InfestedBlock
+                || b == net.minecraft.block.Blocks.TUFF_BRICKS || b == net.minecraft.block.Blocks.POLISHED_TUFF
+                || b == net.minecraft.block.Blocks.CHISELED_TUFF || b == net.minecraft.block.Blocks.CHISELED_TUFF_BRICKS;
     }
 
     public static Snapshot capture(WorldChunk chunk, int bottomY, int topY) {
@@ -49,11 +66,20 @@ public final class CaveMap {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
             surface[z * 16 + x] = chunk.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, x, z);
         ChunkSection[] sections = chunk.getSectionArray();
+        IntList marks = new IntList();
         for (int i = 0; i < sections.length; i++) {
             ChunkSection sec = sections[i];
             int secY = chunk.sectionIndexToCoord(i) << 4;
             if (sec == null || secY + 16 <= bottomY || secY >= topY) continue;
             boolean allAir = sec.isEmpty();
+            if (!allAir && sec.hasAny(CaveMap::structure)) {
+                for (int y = 0; y < 16; y++) {
+                    int wy = secY + y;
+                    if (wy < bottomY || wy >= topY) continue;
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        if (structure(sec.getBlockState(x, y, z))) marks.add(((wy - bottomY) << 8) | (z << 4) | x);
+                }
+            }
             if (!allAir && !sec.hasAny(CaveMap::open)) continue; // solid all the way through
             for (int y = 0; y < 16; y++) {
                 int wy = secY + y;
@@ -68,7 +94,7 @@ public final class CaveMap {
                 }
             }
         }
-        return new Snapshot(chunk.getPos().x, chunk.getPos().z, bottomY, topY, bits);
+        return new Snapshot(chunk.getPos().x, chunk.getPos().z, bottomY, topY, bits, marks.toArray());
     }
 
     // ------------------------------------------------------------------ results
@@ -78,8 +104,13 @@ public final class CaveMap {
 
     public enum End { DEAD, OPEN, EDGE }
 
-    /** A straight 3x3 tunnel. (x0, z0) to (x1, z1) runs along the middle of its floor; a and b are its two ends. */
-    public record Tunnel(boolean alongX, double x0, double z0, double x1, double z1, int floorY, int length, End a, End b) {
+    /**
+     * A straight tunnel, {@code width} wide and {@code height} tall. (x0, z0) to (x1, z1) runs along the middle of its
+     * floor; a and b are its two ends.
+     */
+    public record Tunnel(boolean alongX, double x0, double z0, double x1, double z1, int floorY, int length, End a, End b,
+                         int width, int height) {
+        public String size() { return width + "x" + height; }
         public String direction() { return alongX ? "east-west" : "north-south"; }
         /** Runs on past the chunks we can see, so it may be longer. */
         public boolean edge() { return a == End.EDGE || b == End.EDGE; }
@@ -91,7 +122,7 @@ public final class CaveMap {
         public double cx() { return (x0 + x1) / 2; }
         public double cz() { return (z0 + z1) / 2; }
         /** The line the tunnel runs along: axis, floor height and its fixed coordinate. */
-        public String line() { return (alongX ? "x" : "z") + floorY + ":" + (alongX ? (int) Math.floor(z0) : (int) Math.floor(x0)); }
+        public String line() { return size() + (alongX ? "x" : "z") + floorY + ":" + (alongX ? (int) Math.floor(z0) : (int) Math.floor(x0)); }
         public double lo() { return alongX ? x0 : z0; }
         public double hi() { return alongX ? x1 : z1; }
         /** Same tunnel (seen again, maybe longer now that more chunks are loaded)? */
@@ -115,7 +146,10 @@ public final class CaveMap {
     /** What to work out. */
     public record Request(Map<Long, Snapshot> snapshots, int centerCx, int centerCz, int radius, int bottomY, int topY,
                           boolean walls, int cellSize, int maxQuads, double playerX, double playerY, double playerZ,
-                          boolean tunnels, int minTunnel) {}
+                          boolean tunnels, int minTunnel, int sizes) {}
+
+    /** Tunnel sizes to look for, as bits of {@link Request#sizes()}. */
+    public static final int T_1X2 = 1, T_2X2 = 2, T_3X3 = 4;
 
     // ------------------------------------------------------------------ analysis
 
@@ -124,7 +158,7 @@ public final class CaveMap {
         Grid g = new Grid(r);
         Walls walls = r.walls() ? walls(g, r) : Walls.EMPTY;
         List<Cave> caves = caves(g);
-        List<Tunnel> tunnels = r.tunnels() ? tunnels(g, r.minTunnel()) : List.of();
+        List<Tunnel> tunnels = r.tunnels() ? tunnels(g, r.minTunnel(), r.sizes()) : List.of();
         return new Result(g.ox, g.oy, g.oz, walls, caves, tunnels, System.nanoTime() - start);
     }
 
@@ -133,6 +167,7 @@ public final class CaveMap {
         final int ox, oy, oz, w, d, h, chunks;
         final long[] bits;
         final boolean[] known; // per chunk
+        final java.util.Set<Long> marks = new java.util.HashSet<>(); // structure blocks, as grid indexes
 
         Grid(Request r) {
             chunks = r.radius() * 2 + 1;
@@ -148,6 +183,10 @@ public final class CaveMap {
                 Snapshot s = r.snapshots().get(net.minecraft.util.math.ChunkPos.toLong(cx, cz));
                 if (s == null || s.bottomY != r.bottomY() || s.topY != r.topY()) continue;
                 known[k * chunks + i] = true;
+                for (int m : s.marks) {
+                    int my = m >> 8, mz = (m >> 4) & 15, mx = m & 15;
+                    marks.add(((long) my * d + (k * 16 + mz)) * w + i * 16 + mx);
+                }
                 // 16 bits of a chunk row map onto 16 aligned bits of a grid row
                 for (int y = 0; y < h; y++) for (int z = 0; z < 16; z++) {
                     int si = (y << 8) | (z << 4);
@@ -163,6 +202,11 @@ public final class CaveMap {
             if (x < 0 || z < 0 || y < 0 || x >= w || z >= d || y >= h) return false;
             long i = ((long) y * d + z) * w + x;
             return (bits[(int) (i >> 6)] & (1L << (i & 63))) != 0;
+        }
+
+        boolean mark(int x, int y, int z) {
+            if (x < 0 || z < 0 || y < 0 || x >= w || z >= d || y >= h) return false;
+            return marks.contains(((long) y * d + z) * w + x);
         }
 
         /** Is this block inside a chunk we have data for? */
@@ -335,43 +379,60 @@ public final class CaveMap {
 
     // ---- tunnels
 
-    private static List<Tunnel> tunnels(Grid g, int minLength) {
+    /**
+     * One tunnel size. A slice counts when its w x h opening is clear and the ring of blocks round it is rock, apart
+     * from at most {@code ringHoles} (a torch spot, an ore mined out of the wall). Thin tunnels must run further
+     * before they count, as narrow natural passages are far more common than wide ones.
+     */
+    private record Profile(int w, int h, int ringHoles, int extraLength, int bit) {}
+
+    private static final Profile[] PROFILES = {
+            new Profile(3, 3, 2, 0, T_3X3),
+            new Profile(2, 2, 1, 2, T_2X2),
+            new Profile(1, 2, 1, 6, T_1X2),
+    };
+
+    private static List<Tunnel> tunnels(Grid g, int minLength, int sizes) {
         List<Tunnel> out = new ArrayList<>();
-        scanTunnels(g, true, minLength, out);
-        scanTunnels(g, false, minLength, out);
-        return out;
+        for (Profile p : PROFILES) {
+            if ((sizes & p.bit) == 0) continue;
+            scanTunnels(g, p, true, minLength + p.extraLength, out);
+            scanTunnels(g, p, false, minLength + p.extraLength, out);
+        }
+        return dedupe(out);
     }
 
-    /** Is the 3x3 opening at slice s (lower corner u, y) clear, and is the rock ring around it mostly solid? 0 blocked, 1 tunnel, 2 open sides. */
-    private static int slice(Grid g, boolean alongX, int s, int y, int u) {
-        for (int dy = 0; dy < 3; dy++) for (int du = 0; du < 3; du++) if (!at(g, alongX, s, y + dy, u + du)) return 0;
+    /** 0 blocked, 1 a clean slice of tunnel, 2 clear but with open sides (a crossing, a side cave). */
+    private static int slice(Grid g, Profile p, boolean alongX, int s, int y, int u) {
+        for (int dy = 0; dy < p.h; dy++) for (int du = 0; du < p.w; du++) if (!at(g, alongX, s, y + dy, u + du)) return 0;
         int openRing = 0;
-        for (int du = 0; du < 3; du++) {
+        for (int du = 0; du < p.w; du++) {
             if (at(g, alongX, s, y - 1, u + du)) openRing++;
-            if (at(g, alongX, s, y + 3, u + du)) openRing++;
+            if (at(g, alongX, s, y + p.h, u + du)) openRing++;
         }
-        for (int dy = 0; dy < 3; dy++) {
+        for (int dy = 0; dy < p.h; dy++) {
             if (at(g, alongX, s, y + dy, u - 1)) openRing++;
-            if (at(g, alongX, s, y + dy, u + 3)) openRing++;
+            if (at(g, alongX, s, y + dy, u + p.w)) openRing++;
         }
-        return openRing <= 2 ? 1 : 2; // a torch hole or a mined-out ore is fine, a side cave is not
+        return openRing <= p.ringHoles ? 1 : 2;
     }
 
     private static boolean at(Grid g, boolean alongX, int s, int y, int u) {
         return alongX ? g.open(s, y, u) : g.open(u, y, s);
     }
 
-    private static void scanTunnels(Grid g, boolean alongX, int minLength, List<Tunnel> out) {
+    private static void scanTunnels(Grid g, Profile p, boolean alongX, int minLength, List<Tunnel> out) {
         int span = alongX ? g.w : g.d, across = alongX ? g.d : g.w;
-        for (int y = 1; y + 3 < g.h; y++) for (int u = 1; u + 3 < across; u++) {
-            int start = -1, last = -1, gap = 0, blocked = 0;
+        for (int y = 1; y + p.h < g.h; y++) for (int u = 1; u + p.w < across; u++) {
+            int start = -1, last = -1, gap = 0, blocked = 0, clean = 0;
             for (int s = 0; s <= span; s++) {
-                int k = s < span ? slice(g, alongX, s, y, u) : -1;
+                int k = s < span ? slice(g, p, alongX, s, y, u) : -1;
                 if (k == 1) {
                     if (start < 0) start = s;
                     last = s;
                     gap = 0;
                     blocked = 0;
+                    clean++;
                     continue;
                 }
                 if (start < 0) continue;
@@ -382,30 +443,71 @@ public final class CaveMap {
                     if (blocked <= 3) continue;
                 }
                 int len = last - start + 1;
-                if (len >= minLength) out.add(make(g, alongX, start, last, y, u, span));
+                // most of it has to be clean tunnel: two stubs either side of a cave are not one tunnel
+                if (len >= minLength && clean >= len * 0.7) {
+                    Tunnel t = make(g, p, alongX, start, last, y, u, span);
+                    if (!structure(g, p, alongX, start, last, y, u)) out.add(t);
+                }
                 start = -1;
                 gap = 0;
                 blocked = 0;
+                clean = 0;
             }
         }
     }
 
-    private static Tunnel make(Grid g, boolean alongX, int start, int last, int y, int u, int span) {
-        End a = end(g, alongX, start - 1, y, u, span), b = end(g, alongX, last + 1, y, u, span);
-        double mid = u + 1.5, s0 = start, s1 = last + 1;
+    /** Fences, cobwebs or stronghold bricks in or around it: a mineshaft or other generated corridor, not a player. */
+    private static boolean structure(Grid g, Profile p, boolean alongX, int start, int last, int y, int u) {
+        if (g.marks.isEmpty()) return false;
+        int found = 0;
+        for (int s = start; s <= last; s++)
+            for (int dy = -1; dy <= p.h; dy++) for (int du = -1; du <= p.w; du++)
+                if ((alongX ? g.mark(s, y + dy, u + du) : g.mark(u + du, y + dy, s)) && ++found >= 2) return true;
+        return false;
+    }
+
+    private static Tunnel make(Grid g, Profile p, boolean alongX, int start, int last, int y, int u, int span) {
+        End a = end(g, p, alongX, start - 1, y, u, span), b = end(g, p, alongX, last + 1, y, u, span);
+        double mid = u + p.w / 2.0, s0 = start, s1 = last + 1;
         double x0 = alongX ? g.ox + s0 : g.ox + mid, x1 = alongX ? g.ox + s1 : g.ox + mid;
         double z0 = alongX ? g.oz + mid : g.oz + s0, z1 = alongX ? g.oz + mid : g.oz + s1;
-        return new Tunnel(alongX, x0, z0, x1, z1, g.oy + y, last - start + 1, a, b);
+        return new Tunnel(alongX, x0, z0, x1, z1, g.oy + y, last - start + 1, a, b, p.w, p.h);
     }
 
     /** What is just past one end of a tunnel: more chunks we cannot see, open space, or rock. */
-    private static End end(Grid g, boolean alongX, int s, int y, int u, int span) {
-        if (s < 0 || s >= span || !knownAt(g, alongX, s, u + 1)) return End.EDGE;
-        return at(g, alongX, s, y + 1, u + 1) ? End.OPEN : End.DEAD;
+    private static End end(Grid g, Profile p, boolean alongX, int s, int y, int u, int span) {
+        int cu = u + p.w / 2;
+        if (s < 0 || s >= span || !knownAt(g, alongX, s, cu)) return End.EDGE;
+        return at(g, alongX, s, y + (p.h > 2 ? 1 : 0), cu) ? End.OPEN : End.DEAD;
     }
 
     private static boolean knownAt(Grid g, boolean alongX, int s, int u) {
         return alongX ? g.known(s, u) : g.known(u, s);
+    }
+
+    /**
+     * One tunnel can match twice (a 1x3 passage is a 1x2 at two heights). Where two found tunnels share space,
+     * keep the bigger opening, then the longer one.
+     */
+    private static List<Tunnel> dedupe(List<Tunnel> in) {
+        List<Tunnel> sorted = new ArrayList<>(in);
+        sorted.sort((p, q) -> p.width() * p.height() != q.width() * q.height()
+                ? q.width() * q.height() - p.width() * p.height() : q.length() - p.length());
+        List<Tunnel> out = new ArrayList<>();
+        for (Tunnel t : sorted) {
+            boolean dup = false;
+            for (Tunnel o : out) if (overlaps(t, o)) { dup = true; break; }
+            if (!dup) out.add(t);
+        }
+        return out;
+    }
+
+    private static boolean overlaps(Tunnel a, Tunnel b) {
+        if (a.alongX() != b.alongX()) return false;
+        if (a.lo() > b.hi() || b.lo() > a.hi()) return false;
+        double ca = a.alongX() ? a.z0() : a.x0(), cb = b.alongX() ? b.z0() : b.x0();
+        if (Math.abs(ca - cb) > (a.width() + b.width()) / 2.0) return false;
+        return a.floorY() < b.floorY() + b.height() + 1 && b.floorY() < a.floorY() + a.height() + 1;
     }
 
     // ------------------------------------------------------------------ small growable arrays
@@ -419,6 +521,18 @@ public final class CaveMap {
             System.arraycopy(v, 0, data, size, 12);
             size += 12;
         }
+    }
+
+    static final class IntList {
+        int[] data = new int[16];
+        int size;
+
+        void add(int v) {
+            if (size == data.length) data = Arrays.copyOf(data, size * 2);
+            data[size++] = v;
+        }
+
+        int[] toArray() { return Arrays.copyOf(data, size); }
     }
 
     static final class ByteList {

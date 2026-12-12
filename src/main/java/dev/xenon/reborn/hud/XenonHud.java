@@ -54,6 +54,7 @@ public final class XenonHud {
                 infoBar(ctx, mc, hud);
                 UI.alpha = prev;
             }
+            if (ModuleManager.get(AdminList.class).isEnabled()) adminList(ctx, hud);
             if (ModuleManager.get(ArrayListModule.class).isEnabled()) arrayList(ctx);
             if (ModuleManager.get(TargetHud.class).isEnabled()) targetHud(ctx, mc);
             UI.end(ctx);
@@ -181,6 +182,80 @@ public final class XenonHud {
             target += 30 * (on ? 1f : e);
             idx++;
         }
+    }
+
+    // AdminList: per-row fade (keyed by name + online, so a status change fades in again) and the card's height
+    private static final java.util.Map<String, Float> STAFF_FADE = new java.util.HashMap<>();
+    private static float staffH = -1;
+
+    /** Staff card under the info bar: who is online first (with their head and rank), then the rest dimmed. */
+    private static void adminList(DrawContext ctx, Hud hud) {
+        AdminList al = ModuleManager.get(AdminList.class);
+        List<AdminList.Staff> rows = new ArrayList<>();
+        int online = 0;
+        for (AdminList.Staff s : al.rows()) {
+            if (s.online()) online++;
+            if (s.online() || al.showOffline.get()) rows.add(s);
+        }
+        int more = Math.max(0, rows.size() - 10);
+        if (more > 0) rows = rows.subList(0, 10);
+        int w = 236, x = 14, y = hud.isEnabled() ? 14 + H + 12 : 14, head = 40, rowH = 28;
+        float target = head + 6 + (rows.isEmpty() ? 30 : rows.size() * rowH + (more > 0 ? 20 : 0)) + 6;
+        staffH = staffH < 0 ? target : UI.smooth(staffH, target, 14f);
+        int h = Math.round(staffH);
+
+        UI.shadow(ctx, x, y + 5, w, h, 14, 18, 0x60000000);
+        UI.outlineRound(ctx, x, y, w, h, 14, Theme.PANEL_BORDER, Theme.surface(0xD9));
+        UI.roundGradient(ctx, x, y, w, Math.min(h, 60), 14, Theme.withAlpha(Theme.MID, 0x16), 0x00000000);
+        UI.icon(ctx, "staff", x + 14, y + 11, 18, Theme.MID);
+        UI.textCentered(ctx, "Staff", x + 40, y, head, 16, 0xFFFFFFFF, true);
+        String cnt = online == 0 ? "None online" : online + " online";
+        int hot = 0xFFFF4D57;
+        int cw = Math.round(UI.textWidth(cnt, 11.5f, true) + 18);
+        int cx = x + w - 12 - cw;
+        UI.round(ctx, cx, y + 11, cw, 19, 9, online > 0 ? Theme.withAlpha(hot, 0x2E) : Theme.surface(0xFF, 0.06f));
+        if (online > 0) UI.circle(ctx, cx + 9, y + 20, 3, hot);
+        UI.textCentered(ctx, cnt, cx + (online > 0 ? 15 : 9), y + 11, 19, 11.5f, online > 0 ? 0xFFFF8A90 : Theme.SUB, true);
+        UI.rect(ctx, x + 14, y + head, w - 28, 1, 0x16FFFFFF);
+
+        int ry = y + head + 6;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (rows.isEmpty()) {
+            String msg = al.rows().isEmpty() && al.listed().isEmpty() ? "Add staff:  .admin add <name>" : "No staff online";
+            if (ry + 26 <= y + h) UI.textCentered(ctx, msg, x + 16, ry, 26, 12.5f, Theme.SUB, false);
+        }
+        for (AdminList.Staff s : rows) {
+            if (ry + rowH > y + h + 2) break; // the card is still growing
+            String key = s.name() + (s.online() ? "+" : "-");
+            seen.add(key);
+            float fade = STAFF_FADE.merge(key, 0f, (o, n) -> o);
+            fade = UI.smooth(fade, 1f, 9f);
+            STAFF_FADE.put(key, fade);
+            float prev = UI.alpha;
+            UI.alpha = prev * fade * (s.online() ? 1f : 0.62f);
+            int fx = x + 14, fy = ry + 5, fs = 18;
+            if (s.online()) {
+                net.minecraft.client.gui.PlayerSkinDrawer.draw(ctx, s.entry().getSkinTextures(), fx, fy, fs, UI.a(0xFFFFFFFF));
+            } else {
+                UI.round(ctx, fx, fy, fs, fs, 5, Theme.surface(0xFF, 0.16f));
+                String ini = s.name().replaceAll("^[.*]", "").substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+                UI.textCentered(ctx, ini, fx + fs / 2f - UI.textWidth(ini, 11, true) / 2f, fy, fs, 11, 0xFFB8B9C2, true);
+            }
+            // status dot on the corner of the head
+            UI.circle(ctx, fx + fs, fy + fs, 5, Theme.surface(0xFF));
+            UI.circle(ctx, fx + fs, fy + fs, 3, s.online() ? (s.spectator() ? 0xFFFFC94D : 0xFF3BE07A) : 0xFF6A6B73);
+            float nx = UI.textCentered(ctx, s.name(), fx + fs + 12, ry, rowH, 13.5f, s.online() ? 0xFFF2F2F2 : Theme.SUB, false);
+            if (s.spectator()) UI.textCentered(ctx, " spec", nx, ry + 1, rowH, 10.5f, 0xFFFFC94D, false);
+            int rc = s.online() ? AdminList.rankColor(s.rank()) : 0xFF8B8C94;
+            int tw = Math.round(UI.textWidth(s.rank(), 10.5f, true) + 14);
+            int tx = x + w - 14 - tw;
+            UI.round(ctx, tx, ry + 6, tw, 16, 8, Theme.withAlpha(rc, 0x2E));
+            UI.textCentered(ctx, s.rank(), tx + 7, ry + 6, 16, 10.5f, Theme.lerp(rc, 0xFFFFFFFF, 0.3f), true);
+            UI.alpha = prev;
+            ry += rowH;
+        }
+        if (more > 0 && ry + 20 <= y + h + 2) UI.textCentered(ctx, "+" + more + " more", x + 16, ry, 18, 11.5f, Theme.SUB, false);
+        STAFF_FADE.keySet().retainAll(seen);
     }
 
     // TargetHUD state: last target is kept for a moment so the card fades out instead of vanishing
