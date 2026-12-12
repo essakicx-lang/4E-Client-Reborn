@@ -109,7 +109,7 @@ public class PanelGuiScreen extends Screen {
         UI.shadow(ctx, x, y + 10, W, H, 18, 36, 0x90000000);
         UI.shadow(ctx, x, y, W, H, 18, 46, Theme.withAlpha(Theme.MID, 0x26));
         dev.xenon.reborn.util.Blur.rounded(ctx, x, y, W, H, 18, 1f);
-        UI.outlineRound(ctx, x, y, W, H, 18, Theme.withAlpha(Theme.MID, 0x30), 0xB40F1116);
+        UI.outlineRound(ctx, x, y, W, H, 18, Theme.withAlpha(Theme.MID, 0x30), Theme.well(0xB4));
         // sidebar
         UI.round(ctx, x + 1, y + 1, SIDE, H - 2, 17, 0x5A0B0C10);
         UI.rect(ctx, x + SIDE - 16, y + 1, 17, H - 2, 0x5A0B0C10);
@@ -121,7 +121,7 @@ public class PanelGuiScreen extends Screen {
         if (hoverTip != null) {
             int tw = (int) UI.textWidth(hoverTip, 13.5f, false) + 26;
             int tx = (UI.width - tw) / 2, ty = y + H + 16;
-            UI.outlineRound(ctx, tx, ty, tw, 30, 8, 0x1FFFFFFF, 0xF0141519);
+            UI.outlineRound(ctx, tx, ty, tw, 30, 8, 0x1FFFFFFF, Theme.surface(0xF0, 0.02f));
             UI.textCentered(ctx, hoverTip, tx + 13, ty, 30, 13.5f, Theme.LABEL, false);
         }
         UI.alpha = 1f;
@@ -201,7 +201,7 @@ public class PanelGuiScreen extends Screen {
             int sw = 250, sx = x + w - sw, sy = y + 26;
             boolean active = !search.isEmpty();
             if (active) UI.shadow(ctx, sx, sy, sw, 36, 10, 16, Theme.withAlpha(Theme.MID, 0x30));
-            UI.outlineRound(ctx, sx, sy, sw, 36, 10, active ? Theme.withAlpha(Theme.MID, 0x90) : 0x1AFFFFFF, 0xFF0B0C10);
+            UI.outlineRound(ctx, sx, sy, sw, 36, 10, active ? Theme.withAlpha(Theme.MID, 0x90) : 0x1AFFFFFF, Theme.well(0xFF));
             UI.icon(ctx, "search", sx + 12, sy + 10, 16, active ? Theme.MID : 0xFF8B8C94);
             boolean empty = search.isEmpty();
             float end = UI.textCentered(ctx, empty ? "Search..." : search, sx + 36, sy, 36, 14, empty ? 0xFF6A6C75 : 0xFFF0F0F0, false);
@@ -357,18 +357,23 @@ public class PanelGuiScreen extends Screen {
             Theme.Preset p = ps[i];
             int px = x + (i % cols) * (cw + gap), py = cy + (i / cols) * (ch + gap);
             boolean sel = Theme.current.equals(p.name()), hov = UI.hovered(mx, my, px, py, cw, ch);
-            UI.outlineRound(ctx, px, py, cw, ch, 12, sel ? p.mid() : hov ? 0x33FFFFFF : 0x16FFFFFF, 0xFF0B0C10);
+            // the preview is drawn in the preset's own colours, surfaces included
+            int base = Theme.lerp(0xFF111216, p.deep(), p.tint());
+            UI.outlineRound(ctx, px, py, cw, ch, 12, sel ? p.mid() : hov ? 0x33FFFFFF : 0x16FFFFFF, Theme.lerp(base, 0xFF000000, 0.35));
             // mini window preview
             int vx = px + 12, vy = py + 12, vw = cw - 24, vh = 78;
-            UI.round(ctx, vx, vy, vw, vh, 8, 0xFF15171D);
-            UI.round(ctx, vx + 6, vy + 6, 36, vh - 12, 5, 0xFF0F1015);
+            UI.roundGradient(ctx, vx, vy, vw, vh, 8, Theme.lerp(base, 0xFFFFFFFF, 0.03), Theme.lerp(base, p.deep(), 0.08));
+            UI.round(ctx, vx + 6, vy + 6, 36, vh - 12, 5, Theme.lerp(base, 0xFF000000, 0.2));
             for (int r = 0; r < 4; r++) UI.round(ctx, vx + 10, vy + 12 + r * 14, 28, 6, 3, r == 0 ? p.mid() : 0x22FFFFFF);
             for (int r = 0; r < 3; r++) {
                 int ry = vy + 10 + r * 21;
                 UI.round(ctx, vx + 50, ry, vw - 58, 16, 4, r == 0 ? Theme.withAlpha(p.mid(), 0x30) : 0x10FFFFFF);
                 UI.round(ctx, vx + vw - 30, ry + 4, 16, 8, 4, r == 0 ? p.mid() : 0xFF3A3B42);
             }
-            UI.round(ctx, vx + 50, vy + vh - 10, (vw - 58) / 2, 4, 2, p.light());
+            int sw = (vw - 58) / 3; // the three accent stops
+            UI.round(ctx, vx + 50, vy + vh - 10, sw - 2, 4, 2, p.light());
+            UI.round(ctx, vx + 50 + sw, vy + vh - 10, sw - 2, 4, 2, p.mid());
+            UI.round(ctx, vx + 50 + sw * 2, vy + vh - 10, sw - 2, 4, 2, p.deep());
             UI.text(ctx, p.name(), px + 14, py + ch - 34, 14.5f, 0xFFFFFFFF, true);
             if (sel) {
                 UI.circle(ctx, px + cw - 22, py + ch - 26, 9, p.mid());
@@ -383,7 +388,7 @@ public class PanelGuiScreen extends Screen {
 
     private int configs(DrawContext ctx, int x, int cy, int w, int mx, int my) {
         int bw = 120;
-        UI.outlineRound(ctx, x, cy, w - bw - 12, 40, 10, typingConfig ? Theme.withAlpha(Theme.MID, 0x80) : 0x1AFFFFFF, 0xFF0B0C10);
+        UI.outlineRound(ctx, x, cy, w - bw - 12, 40, 10, typingConfig ? Theme.withAlpha(Theme.MID, 0x80) : 0x1AFFFFFF, Theme.well(0xFF));
         boolean empty = newConfig.isEmpty();
         float end = UI.textCentered(ctx, empty ? "New config name" : newConfig, x + 14, cy, 40, 14, empty ? 0xFF6A6C75 : 0xFFF0F0F0, false);
         if (typingConfig && (System.currentTimeMillis() / 500) % 2 == 0) UI.rect(ctx, empty ? x + 14 : (int) end + 1, cy + 11, 1, 18, 0xFFE0E0E0);

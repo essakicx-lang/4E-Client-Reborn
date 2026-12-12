@@ -127,7 +127,7 @@ public class ClickGuiScreen extends Screen {
             int w = (int) UI.textWidth(lastTip, 14, false) + 28;
             int tx = (UI.width - w) / 2, ty = 93;
             UI.shadow(ctx, tx, ty + 2, w, 28, 8, 12, 0x60000000);
-            UI.outlineRound(ctx, tx, ty, w, 28, 8, Theme.withAlpha(Theme.MID, 0x2A), 0xF0121317);
+            UI.outlineRound(ctx, tx, ty, w, 28, 8, Theme.withAlpha(Theme.MID, 0x2A), Theme.surface(0xF0));
             UI.textCentered(ctx, lastTip, tx + 14, ty, 28, 14, Theme.LABEL, false);
         }
         UI.alpha = 1f;
@@ -184,7 +184,7 @@ public class ClickGuiScreen extends Screen {
         boolean active = !search.isEmpty();
         UI.shadow(ctx, x, y, w, h, 12, 24, Theme.withAlpha(Theme.MID, active ? 0x40 : 0x1C));
         dev.xenon.reborn.util.Blur.rounded(ctx, x, y, w, h, 12, 0.8f);
-        UI.outlineRound(ctx, x, y, w, h, 12, active ? Theme.withAlpha(Theme.MID, 0x90) : Theme.withAlpha(Theme.MID, 0x2A), 0xB4121317);
+        UI.outlineRound(ctx, x, y, w, h, 12, active ? Theme.withAlpha(Theme.MID, 0x90) : Theme.withAlpha(Theme.MID, 0x2A), Theme.surface(0xB4));
         UI.icon(ctx, "search", x + 16, y + 13, 20, active ? Theme.MID : 0xFFB5B6BD);
         boolean empty = search.isEmpty();
         float end = UI.textCentered(ctx, empty ? "Search modules..." : search, x + 46, y, h, 17,

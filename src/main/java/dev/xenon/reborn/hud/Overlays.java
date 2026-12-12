@@ -110,7 +110,7 @@ public final class Overlays {
             placed.add(new float[]{x, y, w, h});
             int px = Math.round(x), py = Math.round(y), accent = ItemESP.color(stack);
             draws.add(() -> {
-                UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), 0xD0101115);
+                UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), Theme.surface(0xD0));
                 if (UI.alpha >= 0.5f) { // items cannot be faded
                     var m = ctx.getMatrices();
                     m.pushMatrix();
@@ -147,28 +147,44 @@ public final class Overlays {
         float tw = UI.textWidth(text, size, false);
         int h = Math.round(size + 12), w = Math.round(tw + 30);
         int px = Math.round(x - w / 2f), py = Math.round(y - h / 2f);
-        UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), 0xD0101115);
+        UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), Theme.surface(0xD0));
         UI.circle(ctx, px + 12, py + h / 2, 3, accent);
         UI.textCentered(ctx, text, px + 21, py, h, size, 0xFFF0F0F0, false);
     }
 
     // ---------------------------------------------------------------- hitmarker
     private static void hitmarker(DrawContext ctx) {
-        long dt = System.currentTimeMillis() - Effects.lastHitTime;
-        if (dt > 320) return;
-        float t = dt / 320f;
+        long now = System.currentTimeMillis();
+        // a kill gets a bigger, red marker that lingers a little longer, with a ring bursting out of it
+        boolean kill = now - Effects.lastKillTime < 520 && Effects.lastKillTime >= Effects.lastHitTime - 50;
+        long dt = now - (kill ? Effects.lastKillTime : Effects.lastHitTime);
+        long life = kill ? 520 : 320;
+        if (dt > life) return;
+        float t = dt / (float) life;
         float fade = 1 - t * t * t;
         int cx = UI.width / 2, cy = UI.height / 2;
-        float inner = 6 + 7 * UI.easeOutCubic(t), len = 10 - 2 * t;
+        int col = kill ? 0xFFFF4D57 : Theme.LIGHT;
+        float pop = kill ? 1.35f : 1f;
+        float inner = (6 + 7 * UI.easeOutCubic(t)) * pop, len = (10 - 2 * t) * pop;
         float prev = UI.alpha;
         UI.alpha = prev * fade;
-        UI.shadow(ctx, cx - 18, cy - 18, 36, 36, 18, 14, Theme.withAlpha(Theme.MID, 0x60));
+        UI.shadow(ctx, cx - 18, cy - 18, 36, 36, 18, 14, Theme.withAlpha(kill ? col : Theme.MID, 0x60));
+        if (kill) {
+            // a ring of dots bursting outwards
+            float r = 10 + 24 * UI.easeOutCubic(t);
+            UI.alpha = prev * fade * (1 - t);
+            for (int i = 0; i < 16; i++) {
+                double a = Math.PI * 2 * i / 16 + t * 0.6;
+                UI.circle(ctx, Math.round(cx + (float) Math.cos(a) * r), Math.round(cy + (float) Math.sin(a) * r), 2, col);
+            }
+            UI.alpha = prev * fade;
+        }
         var m = ctx.getMatrices();
         for (int i = 0; i < 4; i++) {
             m.pushMatrix();
             m.translate(cx, cy);
             m.rotate((float) Math.toRadians(45 + 90 * i));
-            UI.round(ctx, Math.round(inner), -2, Math.round(len), 4, 2, Theme.LIGHT);
+            UI.round(ctx, Math.round(inner), -2, Math.round(len), 4, 2, col);
             m.popMatrix();
         }
         UI.alpha = prev;

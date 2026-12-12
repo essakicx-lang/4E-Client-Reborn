@@ -101,7 +101,7 @@ public final class CaveLabels {
         int col = CaveRender.color(t.m);
         int x = Math.round(t.sx - t.w / 2), y = Math.round(t.y), w = Math.round(t.w), h = Math.round(t.h);
         UI.shadow(ctx, x, y + 2, w, h, 10, 14, 0x50000000);
-        UI.outlineRound(ctx, x, y, w, h, 10, Theme.withAlpha(col, 0x55), 0xD8101115);
+        UI.outlineRound(ctx, x, y, w, h, 10, Theme.withAlpha(col, 0x55), Theme.surface(0xD8));
         // dot, title, value, distance
         float cx = x + PAD;
         UI.circle(ctx, Math.round(cx + 4), y + 17, 4, col);

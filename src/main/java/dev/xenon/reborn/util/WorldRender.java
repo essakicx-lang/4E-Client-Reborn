@@ -145,6 +145,24 @@ public final class WorldRender {
         box(ms, vc, cam, box, color, width);
     }
 
+    /** A soft camera-facing light: {@code color} at the centre fading to nothing at radius {@code r}. For additive layers. */
+    public static void glowDot(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, double r, int color) {
+        if ((color >>> 24) == 0) return;
+        Vec3d to = cam.subtract(c);
+        if (to.lengthSquared() < 1e-6) return;
+        Vec3d n = to.normalize(), right = n.crossProduct(new Vec3d(0, 1, 0));
+        right = right.lengthSquared() < 1e-6 ? new Vec3d(1, 0, 0) : right.normalize();
+        Vec3d up = right.crossProduct(n).normalize();
+        int edge = color & 0x00FFFFFF, seg = 10;
+        Vec3d prev = c.add(right.multiply(r));
+        for (int i = 1; i <= seg; i++) {
+            double a = Math.PI * 2 * i / seg;
+            Vec3d p = c.add(right.multiply(Math.cos(a) * r)).add(up.multiply(Math.sin(a) * r));
+            quad(ms, vc, cam, c, color, c, color, prev, edge, p, edge);
+            prev = p;
+        }
+    }
+
     /** {@code c} with its alpha multiplied by {@code k}. */
     public static int fade(int c, float k) {
         return Theme.withAlpha(c, Math.round((c >>> 24) * Math.max(0f, Math.min(1f, k))));

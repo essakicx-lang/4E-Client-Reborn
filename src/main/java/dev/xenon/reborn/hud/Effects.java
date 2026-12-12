@@ -47,6 +47,12 @@ public final class Effects {
 
     public static void popBurst(Entity e) { POPS.add(new Pop(e, System.currentTimeMillis())); }
 
+    // kills of things you hit: where, how tall, when
+    private record Kill(Vec3d pos, double height, long time) {}
+    private static final List<Kill> KILLS = new ArrayList<>();
+    public static long lastKillTime;
+    private static int airTicks;
+
     private static final List<Wave> WAVES = new ArrayList<>();
     private static Entity lastTarget;
     private static long lastTargetTime;
@@ -66,7 +72,15 @@ public final class Effects {
             spawnBlockWave(mc, target.getEntityPos(), sw, crystal ? 1f : 0.55f);
         }
         HitParticles hp = ModuleManager.get(HitParticles.class);
-        if (hp.isEnabled() && mc.world != null && mc.player != null && target instanceof LivingEntity) {
+        if (hp.isEnabled() && mc.world != null && mc.player != null && target instanceof LivingEntity && hp.type.is("Sparks")) {
+            // our own sparks, thrown back towards you from the side you hit; a falling (critical) hit throws more and hotter ones
+            Vec3d center = target.getEntityPos().add(0, target.getHeight() * 0.6, 0);
+            Vec3d toMe = mc.player.getEyePos().subtract(center).normalize();
+            boolean crit = mc.player.fallDistance > 0 && !mc.player.isOnGround();
+            int n = (int) Math.round(hp.amount.get() * (crit ? 2.2 : 1.5));
+            Sparks.burst(center.add(toMe.multiply(target.getWidth() * 0.5)), toMe, n, crit ? 7.5 : 5.5,
+                    crit ? 0xFFFFE08A : Theme.LIGHT, crit ? 0xFFFFFFFF : Theme.MID, crit ? 0.06f : 0.05f);
+        } else if (hp.isEnabled() && mc.world != null && mc.player != null && target instanceof LivingEntity) {
             ParticleEffect type = switch (hp.type.get()) {
                 case "Totem" -> ParticleTypes.TOTEM_OF_UNDYING;
                 case "Hearts" -> ParticleTypes.HEART;
@@ -94,13 +108,17 @@ public final class Effects {
     }
 
     public static void tick(MinecraftClient mc) {
-        if (mc.player == null) { WAVES.clear(); BLOCK_WAVES.clear(); TRACKED.clear(); DAMAGE.clear(); POPS.clear(); return; }
+        if (mc.player == null) { WAVES.clear(); BLOCK_WAVES.clear(); TRACKED.clear(); DAMAGE.clear(); POPS.clear(); KILLS.clear(); Sparks.clear(); return; }
         trackDamage(mc);
         boolean onGround = mc.player.isOnGround();
         JumpCircles jc = ModuleManager.get(JumpCircles.class);
         boolean jumped = wasOnGround && !onGround && mc.player.getVelocity().y > 0.1;
         if (jumped && jc.isEnabled())
             WAVES.add(new Wave(groundUnder(mc.player), System.currentTimeMillis(), 1100, jc.radius.get().floatValue(), true));
+        // a smaller, quicker ring where you land after a proper jump or fall
+        if (!wasOnGround && onGround && airTicks > 6 && jc.isEnabled() && !mc.player.isTouchingWater())
+            WAVES.add(new Wave(groundUnder(mc.player), System.currentTimeMillis(), 650, jc.radius.get().floatValue() * 0.65f, true));
+        airTicks = onGround ? 0 : airTicks + 1;
         Shockwave sw = ModuleManager.get(Shockwave.class);
         if (jumped && sw.isEnabled() && sw.onJump.get()) spawnBlockWave(mc, mc.player.getEntityPos(), sw, 1f);
         wasOnGround = onGround;
@@ -145,10 +163,10 @@ public final class Effects {
         return !mc.world.getBlockState(n).isSideSolidFullSquare(mc.world, n, d.getOpposite());
     }
 
-    /** Corners of every exposed face of a block, pushed out a hair so they don't z-fight. */
-    private static List<Vec3d[]> faces(Surface b) {
+    /** Corners of every exposed face of a block, pushed out a hair so they don't z-fight; {@code lift} raises the top. */
+    private static List<Vec3d[]> faces(Surface b, double lift) {
         double e = 0.004;
-        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y, y1 = b.y + b.top + e;
+        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y, y1 = b.y + b.top + e + lift;
         List<Vec3d[]> f = new ArrayList<>(5);
         if ((b.faces & F_UP) != 0) f.add(new Vec3d[]{new Vec3d(x0, y1, z0), new Vec3d(x1, y1, z0), new Vec3d(x1, y1, z1), new Vec3d(x0, y1, z1)});
         if ((b.faces & F_N) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z0), new Vec3d(x1, y0, z0), new Vec3d(x1, y1, z0), new Vec3d(x0, y1, z0)});
@@ -173,11 +191,26 @@ public final class Effects {
                 st[0] = hp;
             }
             if (!le.isAlive() || le.isDead()) {
+                onKill(mc, le, now);
                 it.remove();
             } else if (now > st[1]) it.remove();
         }
         DAMAGE.removeIf(d -> now - d.time > 1000);
         POPS.removeIf(p -> now - p.time > 900);
+        KILLS.removeIf(k -> now - k.time > 1500);
+    }
+
+    private static void onKill(MinecraftClient mc, LivingEntity le, long now) {
+        lastKillTime = now;
+        KillEffects ke = ModuleManager.get(KillEffects.class);
+        if (!ke.isEnabled()) return;
+        Vec3d at = le.getEntityPos();
+        KILLS.add(new Kill(at, le.getHeight(), now));
+        if (ke.sparks.get()) {
+            Sparks.burst(at.add(0, le.getHeight() * 0.5, 0), new Vec3d(0, 1, 0), 34, 7, Theme.LIGHT, 0xFFFFFFFF, 0.06f);
+            for (int i = 0; i < 14; i++)
+                Sparks.ember(at.add((Math.random() - 0.5) * le.getWidth(), Math.random() * le.getHeight(), (Math.random() - 0.5) * le.getWidth()), Theme.lerp(Theme.LIGHT, Theme.MID, (float) Math.random()));
+        }
     }
 
     // ------------------------------------------------------------------ easing
@@ -205,12 +238,14 @@ public final class Effects {
             WorldRender.boxFill(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02), c);
         }
         for (BlockWave w : BLOCK_WAVES) {
-            double t = (now - w.start) / (double) w.life;
+            double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
                 float k = intensity(w, b, t);
                 if (k <= 0.01f) continue;
-                int c = glow(Theme.lerp(Theme.LIGHT, Theme.MID, Math.min(1, b.dist / w.radius)), k * 0.2f);
-                for (Vec3d[] f : faces(b)) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
+                float h = heat(fr, b); // white-hot right at the wave front
+                int base = Theme.lerp(Theme.LIGHT, Theme.MID, (float) Math.min(1, b.dist / w.radius));
+                int c = glow(Theme.lerp(base, 0xFFFFFFFF, h * 0.5f), k * (0.2f + 0.1f * h));
+                for (Vec3d[] f : faces(b, lift(fr, b, t))) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
             }
         }
     }
@@ -229,13 +264,17 @@ public final class Effects {
         BLOCK_WAVES.removeIf(w -> now - w.start > w.life);
         boolean pillars = ModuleManager.get(Shockwave.class).pillars.get();
         for (BlockWave w : BLOCK_WAVES) {
-            double t = (now - w.start) / (double) w.life;
+            double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
                 float k = intensity(w, b, t);
                 if (k <= 0.01f) continue;
-                int c = Theme.lerp(Theme.LIGHT, Theme.DEEP, Math.min(1, b.dist / w.radius));
-                int rim = glow(c, k * 0.55f);
-                for (Vec3d[] f : faces(b)) { // glowing rim: bright at the edges, fading toward the face centre
+                float h = heat(fr, b);
+                double lift = lift(fr, b, t);
+                int c = Theme.lerp(Theme.lerp(Theme.LIGHT, Theme.DEEP, (float) Math.min(1, b.dist / w.radius)), 0xFFFFFFFF, h * 0.55f);
+                int rim = glow(c, k * 0.55f + h * 0.2f);
+                if (h > 0.85f && Math.random() < 0.03) // embers kicked up by the front
+                    Sparks.ember(new Vec3d(b.x + Math.random(), b.y + b.top + lift + 0.05, b.z + Math.random()), Theme.lerp(Theme.LIGHT, 0xFFFFFFFF, 0.3f));
+                for (Vec3d[] f : faces(b, lift)) { // glowing rim: bright at the edges, fading toward the face centre
                     Vec3d mid = f[0].add(f[1]).add(f[2]).add(f[3]).multiply(0.25);
                     Vec3d[] in = new Vec3d[4];
                     for (int q = 0; q < 4; q++) in[q] = f[q].lerp(mid, 0.3);
@@ -244,7 +283,7 @@ public final class Effects {
                         WorldRender.quad(ms, vc, cam, f[q], rim, f[n], rim, in[n], 0, in[q], 0);
                     }
                 }
-                double y = b.y + b.top + 0.005;
+                double y = b.y + b.top + 0.005 + lift;
                 Vec3d p00 = new Vec3d(b.x, y, b.z), p10 = new Vec3d(b.x + 1, y, b.z),
                         p11 = new Vec3d(b.x + 1, y, b.z + 1), p01 = new Vec3d(b.x, y, b.z + 1);
                 if (pillars) {
@@ -283,9 +322,42 @@ public final class Effects {
     }
 
     private static void jumpGlow(MatrixStack ms, VertexConsumer vc, Vec3d cam, Wave w, double t, long now) {
-        double r = w.radius * (0.45 + 0.55 * easeOutCubic(t));
+        double r = w.radius * (0.35 + 0.65 * easeOutCubic(t));
         float fade = (float) Math.pow(1 - t, 1.5);
+        // a faint fill that brightens towards the ring, the ring itself, and a softer echo following it out
+        WorldRender.band(ms, vc, cam, w.pos, 0, r, 0, glow(Theme.MID, fade * 0.14f));
         glowRing(ms, vc, cam, w.pos, r, fade, Theme.MID);
+        double t2 = t - 0.12;
+        if (t2 > 0) glowRing(ms, vc, cam, w.pos.add(0, 0.002, 0), w.radius * (0.35 + 0.65 * easeOutCubic(t2)) * 0.8, fade * 0.4f, Theme.LIGHT);
+        // two bright arcs sweeping round the ring
+        double spin = (w.start % 997) / 997.0 * Math.PI * 2 + t * 3.4;
+        for (int k = 0; k < 2; k++) arcGlow(ms, vc, cam, w.pos.add(0, 0.004, 0), r, 0.07, spin + k * Math.PI, 1.1, 0xFFFFFFFF, fade);
+    }
+
+    /** A glowing arc on the ground: bright at its head ({@code start}), fading out along {@code len} radians behind it. */
+    private static void arcGlow(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, double r, double w, double start, double len, int tint, float a) {
+        int seg = 24;
+        for (int i = 0; i < seg; i++) {
+            double f0 = i / (double) seg, f1 = (i + 1) / (double) seg;
+            double a0 = start - len * f0, a1 = start - len * f1;
+            int c0 = glow(tint, a * (float) Math.pow(1 - f0, 2)), c1 = glow(tint, a * (float) Math.pow(1 - f1, 2));
+            Vec3d d0 = new Vec3d(Math.cos(a0), 0, Math.sin(a0)), d1 = new Vec3d(Math.cos(a1), 0, Math.sin(a1));
+            WorldRender.quad(ms, vc, cam, c.add(d0.multiply(r - w)), c0, c.add(d0.multiply(r + w)), c0, c.add(d1.multiply(r + w)), c1, c.add(d1.multiply(r - w)), c1);
+        }
+    }
+
+    /** A ring in any plane (u and v are unit axes of the plane): bloom halo and a white-hot core, like glowRing. */
+    private static void tiltedRing(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, Vec3d u, Vec3d v, double r, float a, int tint) {
+        double[] rs = {r - 0.2, r - 0.035, r, r + 0.035, r + 0.2};
+        int[] cs = {0, glow(tint, a * 0.55f), glow(0xFFFFFFFF, a * 0.95f), glow(tint, a * 0.55f), 0};
+        int seg = 64;
+        for (int i = 0; i < seg; i++) {
+            double a0 = Math.PI * 2 * i / seg, a1 = Math.PI * 2 * (i + 1) / seg;
+            Vec3d d0 = u.multiply(Math.cos(a0)).add(v.multiply(Math.sin(a0))), d1 = u.multiply(Math.cos(a1)).add(v.multiply(Math.sin(a1)));
+            for (int k = 0; k < 4; k++)
+                WorldRender.quad(ms, vc, cam, c.add(d0.multiply(rs[k])), cs[k], c.add(d0.multiply(rs[k + 1])), cs[k + 1],
+                        c.add(d1.multiply(rs[k + 1])), cs[k + 1], c.add(d1.multiply(rs[k])), cs[k]);
+        }
     }
 
     /** Bloom-style ring: wide soft halo, then a thin white-hot core. Additive. */
@@ -328,10 +400,38 @@ public final class Effects {
         }
         if (ModuleManager.get(Halo.class).isEnabled() && mc.player != null
                 && (!mc.options.getPerspective().isFirstPerson() || ModuleManager.get(Freecam.class).active())) {
+            // leans with your head, bobs gently, and has three sparks circling it
             double bob = Math.sin(now / 500.0) * 0.03;
-            Vec3d head = mc.player.getLerpedPos(td).add(0, mc.player.getHeight() + 0.28 + bob, 0);
-            glowRing(ms, vc, cam, head, 0.32, 1f, Theme.MID);
+            double yaw = Math.toRadians(mc.player.getYaw(td)), tilt = Math.toRadians(Math.max(-25, Math.min(25, mc.player.getPitch(td) * 0.35)));
+            Vec3d fwd = new Vec3d(-Math.sin(yaw), 0, Math.cos(yaw)), right = new Vec3d(Math.cos(yaw), 0, Math.sin(yaw));
+            Vec3d v = fwd.multiply(Math.cos(tilt)).add(0, -Math.sin(tilt), 0);
+            Vec3d head = mc.player.getLerpedPos(td).add(0, mc.player.getHeight() + 0.28 + bob, 0).add(fwd.multiply(Math.sin(tilt) * 0.22));
+            tiltedRing(ms, vc, cam, head, right, v, 0.32, 1f, Theme.MID);
+            for (int i = 0; i < 3; i++) {
+                double a = now / 700.0 + i * Math.PI * 2 / 3;
+                Vec3d p = head.add(right.multiply(Math.cos(a) * 0.32)).add(v.multiply(Math.sin(a) * 0.32));
+                WorldRender.glowDot(ms, vc, cam, p, 0.09, glow(Theme.LIGHT, 0.5f));
+                WorldRender.glowDot(ms, vc, cam, p, 0.03, glow(0xFFFFFFFF, 0.9f));
+            }
         }
+        KillEffects ke = ModuleManager.get(KillEffects.class);
+        for (Kill k : KILLS) {
+            double t = (now - k.time) / 1500.0;
+            float fade = (float) Math.pow(1 - t, 1.6);
+            if (ke.beam.get()) { // a column of light shooting up and thinning out
+                double top = 2 + 14 * easeOutCubic(Math.min(1, t * 2.2));
+                Vec3d a = k.pos.add(0, 0.05, 0), b = k.pos.add(0, top, 0);
+                WorldRender.ribbon(ms, vc, cam, List.of(a, b), new double[]{1.1 * (1 - t * 0.6), 0.3}, new int[]{glow(Theme.DEEP, fade * 0.45f), 0});
+                WorldRender.ribbon(ms, vc, cam, List.of(a, b), new double[]{0.2, 0.04}, new int[]{glow(Theme.lerp(Theme.LIGHT, 0xFFFFFFFF, 0.5f), fade * 0.85f), 0});
+                WorldRender.glowDot(ms, vc, cam, k.pos.add(0, k.height * 0.5, 0), 1.4 * (1 - t * 0.5), glow(Theme.MID, fade * 0.25f));
+            }
+            if (ke.ring.get()) {
+                glowRing(ms, vc, cam, k.pos.add(0, 0.03, 0), 0.3 + 2.6 * easeOutCubic(t), fade, Theme.MID);
+                double t2 = Math.max(0, t - 0.1);
+                glowRing(ms, vc, cam, k.pos.add(0, 0.035, 0), 0.2 + 1.7 * easeOutCubic(t2), fade * 0.5f, Theme.LIGHT);
+            }
+        }
+        Sparks.render(ms, vc, cam);
         HoleESP he = ModuleManager.get(HoleESP.class);
         if (he.isEnabled()) for (HoleESP.Hole h : he.holes) {
             int c = glow(h.bedrock() ? 0xFF3BE07A : Theme.MID, 0.35f);
@@ -404,6 +504,21 @@ public final class Effects {
         return hit.getBlockPos().equals(im.currentBreakingPos) ? Math.min(1, im.currentBreakingProgress) : 0;
     }
 
+    /** How far the shockwave's front has travelled. */
+    private static double front(BlockWave w, double t) {
+        double tt = Math.min(1, t * 1.6);
+        return (w.radius + w.trail) * (1 - (1 - tt) * (1 - tt));
+    }
+
+    /** 1 right at the wave front, falling to 0 a block and a half either side. */
+    private static float heat(double front, Surface b) { return (float) Math.max(0, 1 - Math.abs(front - b.dist) / 1.4); }
+
+    /** How far a block's glow is lifted as the front passes: a ripple running across the ground. */
+    private static double lift(double front, Surface b, double t) {
+        double d = front - b.dist;
+        return 0.16 * Math.exp(-d * d / 0.35) * (1 - t);
+    }
+
     /** How lit a block is: bright as the wave front reaches it, fading over the trail behind the front. */
     private static float intensity(BlockWave w, Surface b, double t) {
         double tt = Math.min(1, t * 1.6);
@@ -431,12 +546,12 @@ public final class Effects {
             WorldRender.glowBox(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02).expand(0.002, 0, 0.002), c, 2f);
         }
         if (ModuleManager.get(Shockwave.class).outline.get()) for (BlockWave w : BLOCK_WAVES) {
-            double t = (now - w.start) / (double) w.life;
+            double t = (now - w.start) / (double) w.life, fr = front(w, t);
             for (Surface b : w.blocks) {
                 float k = intensity(w, b, t);
                 if (k <= 0.03f) continue;
                 int c = Theme.withAlpha(Theme.lerp(0xFFFFF6B0, Theme.LIGHT, Math.min(1, b.dist / w.radius)), (int) (255 * k));
-                for (Vec3d[] f : faces(b))
+                for (Vec3d[] f : faces(b, lift(fr, b, t)))
                     for (int q = 0; q < 4; q++) WorldRender.line(ms, vc, cam, f[q], f[(q + 1) % 4], c, 1.5f);
             }
         }
@@ -465,7 +580,13 @@ public final class Effects {
         float fa = dev.xenon.reborn.util.UI.easeOutCubic(targetFade);
 
         Vec3d base = target.getLerpedPos(td);
-        double t = now / 1000.0 * te.speed.get();
+        // the orbit speeds up for a moment each time you land a hit, then settles back
+        long ns = System.nanoTime();
+        double dt = targetNs == 0 ? 0 : Math.min(0.1, (ns - targetNs) / 1e9);
+        targetNs = ns;
+        float boost = (float) Math.exp(-(now - lastHitTime) / 260.0);
+        targetPhase += dt * te.speed.get() * (1 + 2.6 * boost);
+        double t = targetPhase;
         double hgt = target.getHeight(), rad = target.getWidth() * 0.8 + 0.15;
 
         {
@@ -490,19 +611,25 @@ public final class Effects {
                     float g = (float) (f * f) * fa;
                     wh[i] = 0.2 * (0.25 + 0.75 * f);
                     wc[i] = 0.05 * f;
-                    ch[i] = glow(Theme.MID, g * 0.5f);
+                    ch[i] = glow(Theme.lerp(Theme.MID, Theme.LIGHT, boost), g * (0.5f + 0.3f * boost));
                     cc[i] = glow(Theme.lerp(Theme.LIGHT, 0xFFFFFFFF, f), g);
                 }
+                Vec3d tip = pts.get(0);
                 java.util.Collections.reverse(pts);
                 reverse(wh); reverse(wc); reverse(ch); reverse(cc);
                 WorldRender.ribbon(ms, glow, cam, pts, wh, ch);
                 WorldRender.ribbon(ms, glow, cam, pts, wc, cc);
+                // a soft light on each comet's head, flaring on a hit
+                WorldRender.glowDot(ms, glow, cam, tip, 0.2 + 0.14 * boost, glow(Theme.LIGHT, fa * (0.4f + 0.3f * boost)));
+                WorldRender.glowDot(ms, glow, cam, tip, 0.06, glow(0xFFFFFFFF, fa));
             }
         }
     }
 
     private static float targetFade;
     private static Entity fadeTarget;
+    private static double targetPhase;
+    private static long targetNs;
 
     private static void reverse(double[] a) { for (int i = 0, j = a.length - 1; i < j; i++, j--) { double x = a[i]; a[i] = a[j]; a[j] = x; } }
     private static void reverse(int[] a) { for (int i = 0, j = a.length - 1; i < j; i++, j--) { int x = a[i]; a[i] = a[j]; a[j] = x; } }

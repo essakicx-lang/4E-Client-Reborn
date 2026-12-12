@@ -104,7 +104,7 @@ public final class XenonHud {
         int x = 14, y = 14, width = (int) w;
 
         UI.round(ctx, x - 1, y + 2, width + 2, H + 2, H / 2 + 1, 0x30000000);
-        UI.outlineRound(ctx, x, y, width, H, H / 2, Theme.PANEL_BORDER, 0xD9121318);
+        UI.outlineRound(ctx, x, y, width, H, H / 2, Theme.PANEL_BORDER, Theme.surface(0xD9));
 
         float cx = x + 12;
         boolean first = true;
@@ -170,7 +170,7 @@ public final class XenonHud {
             float prev = UI.alpha;
             UI.alpha = prev * e;
             UI.shadow(ctx, x, y + 3, w, 26, 8, 10, 0x55000000);
-            UI.round(ctx, x, y, w, 26, 8, 0xD9121318);
+            UI.round(ctx, x, y, w, 26, 8, Theme.surface(0xD9));
             UI.roundGradient(ctx, x, y, w, 26, 8, Theme.withAlpha(accent, 0x14), 0x00000000);
             UI.shadow(ctx, x + w - 6, y + 5, 4, 16, 2, 6, Theme.withAlpha(accent, 0x70));
             UI.round(ctx, x + w - 6, y + 6, 3, 14, 1, accent);
@@ -216,7 +216,7 @@ public final class XenonHud {
         UI.alpha = prev * Math.min(1f, thAnim);
 
         UI.shadow(ctx, x, y + 6, w, h, 14, 22, 0x70000000);
-        UI.outlineRound(ctx, x, y, w, h, 14, Theme.PANEL_BORDER, 0xE6121318);
+        UI.outlineRound(ctx, x, y, w, h, 14, Theme.PANEL_BORDER, Theme.surface(0xE6));
         UI.roundGradient(ctx, x, y, w, h, 14, Theme.withAlpha(Theme.MID, 0x14), 0x00000000);
         // portrait: player face, or a theme tile with the mob's initial
         int px = x + 12, py = y + 12, ps = 50;
@@ -238,7 +238,7 @@ public final class XenonHud {
                 String ini = n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
                 UI.textCentered(ctx, ini, px + ps / 2f - UI.textWidth(ini, 22, true) / 2f, py, ps, 22, Theme.ON_ACCENT, true);
             } else {
-                UI.round(ctx, px, py, ps, ps, 10, Theme.lerp(0xFF1C1E26, 0xFF5A1E24, hurt));
+                UI.round(ctx, px, py, ps, ps, 10, Theme.lerp(Theme.surface(0xFF, 0.05f), 0xFF5A1E24, hurt));
                 UI.roundGradient(ctx, px, py, ps, ps, 10, Theme.withAlpha(Theme.LIGHT, 0x40), Theme.withAlpha(Theme.DEEP, 0x18));
                 if (UI.alpha >= 0.5f) { // items cannot be faded, so the egg steps out halfway through the fade
                     mat.pushMatrix();

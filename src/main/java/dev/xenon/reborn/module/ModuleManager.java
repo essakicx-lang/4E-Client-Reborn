@@ -42,6 +42,7 @@ public final class ModuleManager {
         MODULES.add(new JumpCircles());
         MODULES.add(new TargetESP());
         MODULES.add(new HitParticles());
+        MODULES.add(new KillEffects());
         MODULES.add(new Fireflies());
         MODULES.add(new DamageNumbers());
         MODULES.add(new Halo());
