@@ -125,6 +125,39 @@ public final class WorldRender {
         quad(ms, vc, cam, D, c, a, c, e, c, h, c);
     }
 
+    /** All six faces of a box, shaded from {@code bottom} at the base to {@code top} at the lid. */
+    public static void boxFill(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box b, int bottom, int top) {
+        Vec3d a = new Vec3d(b.minX, b.minY, b.minZ), B = new Vec3d(b.maxX, b.minY, b.minZ), C = new Vec3d(b.maxX, b.minY, b.maxZ), D = new Vec3d(b.minX, b.minY, b.maxZ);
+        Vec3d e = new Vec3d(b.minX, b.maxY, b.minZ), f = new Vec3d(b.maxX, b.maxY, b.minZ), g = new Vec3d(b.maxX, b.maxY, b.maxZ), h = new Vec3d(b.minX, b.maxY, b.maxZ);
+        quad(ms, vc, cam, a, bottom, B, bottom, C, bottom, D, bottom);
+        quad(ms, vc, cam, e, top, f, top, g, top, h, top);
+        quad(ms, vc, cam, a, bottom, B, bottom, f, top, e, top);
+        quad(ms, vc, cam, B, bottom, C, bottom, g, top, f, top);
+        quad(ms, vc, cam, C, bottom, D, bottom, h, top, g, top);
+        quad(ms, vc, cam, D, bottom, a, bottom, e, top, h, top);
+    }
+
+    /** A crisp outline with a soft two-step halo behind it. */
+    public static void glowBox(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box box, int color, float width) {
+        int a = color >>> 24;
+        box(ms, vc, cam, box, Theme.withAlpha(color, a * 10 / 100), width * 4.2f);
+        box(ms, vc, cam, box, Theme.withAlpha(color, a * 22 / 100), width * 2.4f);
+        box(ms, vc, cam, box, color, width);
+    }
+
+    /** {@code c} with its alpha multiplied by {@code k}. */
+    public static int fade(int c, float k) {
+        return Theme.withAlpha(c, Math.round((c >>> 24) * Math.max(0f, Math.min(1f, k))));
+    }
+
+    /** {@code b} scaled about its centre. */
+    public static Box scaled(Box b, double k) {
+        if (k == 1) return b;
+        Vec3d c = b.getCenter();
+        double hx = b.getLengthX() * k / 2, hy = b.getLengthY() * k / 2, hz = b.getLengthZ() * k / 2;
+        return new Box(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz);
+    }
+
     public static void line(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d a, Vec3d b, int color, float width) {
         MatrixStack.Entry e = ms.peek();
         Vector3f n = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z)).normalize();

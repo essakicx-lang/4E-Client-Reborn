@@ -12,6 +12,9 @@
     "CameraMixin",
     "FogRendererMixin",
     "KeyboardInputMixin",
+    "BlockStateMixin",
+    "BlockMixin",
+    "BlockRenderManagerMixin",
     "LivingEntityMixin",
     "CloudRendererMixin",
     "HeldItemRendererMixin"

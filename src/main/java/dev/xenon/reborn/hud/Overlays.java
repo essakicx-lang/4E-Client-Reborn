@@ -27,6 +27,8 @@ public final class Overlays {
         if (ModuleManager.get(Hitmarker.class).isEnabled()) hitmarker(ctx);
         ItemESP ie = ModuleManager.get(ItemESP.class);
         if (ie.isEnabled() && ie.labels.get()) itemLabels(ctx, mc, ie, td);
+        StashFinder sf = ModuleManager.get(StashFinder.class);
+        if (sf.isEnabled() && sf.highlight.get()) stashLabels(ctx, sf);
         CaveAnalyzer ca = ModuleManager.get(CaveAnalyzer.class);
         if (ca.isEnabled() && ca.labels.get()) CaveLabels.render(ctx, mc, ca);
     }
@@ -69,17 +71,74 @@ public final class Overlays {
         List<net.minecraft.entity.ItemEntity> items = new ArrayList<>();
         for (var e : mc.world.getEntities())
             if (e instanceof net.minecraft.entity.ItemEntity it && ie.shows(it) && e.squaredDistanceTo(mc.player) <= maxSq) items.add(it);
-        // nearest last, so the closest label is drawn on top; cap the count so piles of drops stay readable
-        items.sort((a, b) -> Double.compare(b.squaredDistanceTo(mc.player), a.squaredDistanceTo(mc.player)));
-        int from = Math.max(0, items.size() - 40);
-        for (int i = from; i < items.size(); i++) {
-            var it = items.get(i);
-            float[] s = design(it.getLerpedPos(td).add(0, it.getHeight() + 0.35 + ItemESP.bob(it, td), 0));
+        items.sort((a, b) -> Double.compare(a.squaredDistanceTo(mc.player), b.squaredDistanceTo(mc.player)));
+        // drops lying together share one label: the nearest names it, the rest are counted
+        List<ItemGroup> groups = new ArrayList<>();
+        for (var it : items) {
+            Vec3d at = it.getLerpedPos(td);
+            ItemGroup g = null;
+            for (ItemGroup o : groups) if (o.at.squaredDistanceTo(at) < 1.0) { g = o; break; }
+            if (g != null) {
+                if (net.minecraft.item.ItemStack.areItemsAndComponentsEqual(g.lead.getStack(), it.getStack())) g.count += it.getStack().getCount();
+                else g.others++;
+                continue;
+            }
+            if (groups.size() >= 40) continue; // piles of drops stay readable
+            groups.add(new ItemGroup(it, at, it.getStack().getCount()));
+        }
+        // nearest first gets its spot; a label that would cover one already placed moves up above it
+        List<float[]> placed = new ArrayList<>();
+        List<Runnable> draws = new ArrayList<>();
+        for (ItemGroup g : groups) {
+            var it = g.lead;
+            float[] s = design(g.at.add(0, it.getHeight() + 0.35 + ItemESP.bob(it, td), 0));
             if (s == null) continue;
             var stack = it.getStack();
-            String label = stack.getName().getString() + (stack.getCount() > 1 ? "  x" + stack.getCount() : "");
+            String name = stack.getName().getString();
+            String extra = (g.count > 1 ? "x" + g.count : "") + (g.others > 0 ? (g.count > 1 ? "  " : "") + "+" + g.others : "");
             float size = Math.max(11f, Math.min(15f, 15f * 6f / Math.max(6f, s[2])));
-            pill(ctx, label, s[0], s[1], size, ItemESP.color(stack));
+            int h = Math.round(size + 12), icon = h - 6;
+            float tw = UI.textWidth(name, size, false), ew = extra.isEmpty() ? 0 : UI.textWidth(extra, size, true) + 6;
+            int w = Math.round(8 + icon + 6 + tw + ew + 11);
+            float x = s[0] - w / 2f, y = s[1] - h / 2f;
+            for (int pass = 0; pass < 8; pass++) {
+                boolean moved = false;
+                for (float[] r : placed)
+                    if (x < r[0] + r[2] + 2 && x + w + 2 > r[0] && y < r[1] + r[3] + 2 && y + h + 2 > r[1]) { y = r[1] - h - 3; moved = true; }
+                if (!moved) break;
+            }
+            placed.add(new float[]{x, y, w, h});
+            int px = Math.round(x), py = Math.round(y), accent = ItemESP.color(stack);
+            draws.add(() -> {
+                UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), 0xD0101115);
+                if (UI.alpha >= 0.5f) { // items cannot be faded
+                    var m = ctx.getMatrices();
+                    m.pushMatrix();
+                    m.translate(px + 7, py + 3);
+                    m.scale(icon / 16f, icon / 16f);
+                    ctx.drawItem(stack, 0, 0);
+                    m.popMatrix();
+                }
+                float cx = UI.textCentered(ctx, name, px + 8 + icon + 6, py, h, size, 0xFFF0F0F0, false);
+                if (!extra.isEmpty()) UI.textCentered(ctx, extra, cx + 6, py, h, size, accent, true);
+            });
+        }
+        for (int k = draws.size() - 1; k >= 0; k--) draws.get(k).run(); // far first, so near labels sit on top
+    }
+
+    private static final class ItemGroup {
+        final net.minecraft.entity.ItemEntity lead;
+        final Vec3d at;
+        int count, others;
+        ItemGroup(net.minecraft.entity.ItemEntity lead, Vec3d at, int count) { this.lead = lead; this.at = at; this.count = count; }
+    }
+
+    private static void stashLabels(DrawContext ctx, StashFinder sf) {
+        for (StashFinder.Stash st : sf.stashes().values()) {
+            var b = st.bounds();
+            float[] s = design(new Vec3d((b.minX + b.maxX) / 2, b.maxY + 0.6, (b.minZ + b.maxZ) / 2));
+            if (s == null) continue;
+            pill(ctx, "Stash  " + st.count() + " containers", s[0], s[1], 14f, 0xFFFFB13B);
         }
     }
 
@@ -88,7 +147,7 @@ public final class Overlays {
         float tw = UI.textWidth(text, size, false);
         int h = Math.round(size + 12), w = Math.round(tw + 30);
         int px = Math.round(x - w / 2f), py = Math.round(y - h / 2f);
-        UI.round(ctx, px, py, w, h, h / 2, 0xC8101115);
+        UI.outlineRound(ctx, px, py, w, h, h / 2, Theme.withAlpha(accent, 0x55), 0xD0101115);
         UI.circle(ctx, px + 12, py + h / 2, 3, accent);
         UI.textCentered(ctx, text, px + 21, py, h, size, 0xFFF0F0F0, false);
     }

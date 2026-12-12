@@ -186,6 +186,7 @@ public final class XenonHud {
     // TargetHUD state: last target is kept for a moment so the card fades out instead of vanishing
     private static LivingEntity thTarget;
     private static float thAnim, thHp, thTrail;
+    private static final java.util.Map<net.minecraft.entity.EntityType<?>, net.minecraft.item.ItemStack> EGGS = new java.util.HashMap<>();
     private static long thSeen;
 
     private static void targetHud(DrawContext ctx, MinecraftClient mc) {
@@ -225,10 +226,28 @@ public final class XenonHud {
             int tint = Theme.lerp(0xFFFFFFFF, 0xFFFF6060, hurt);
             net.minecraft.client.gui.PlayerSkinDrawer.draw(ctx, pl.getSkin(), px, py, ps, UI.a(tint));
         } else {
-            UI.roundGradient(ctx, px, py, ps, ps, 10, Theme.LIGHT, Theme.DEEP);
-            String n = t.getName().getString();
-            String ini = n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
-            UI.textCentered(ctx, ini, px + ps / 2f - UI.textWidth(ini, 22, true) / 2f, py, ps, 22, Theme.ON_ACCENT, true);
+            // mobs: their spawn egg (each mob has its own look) on a theme tile, or the initial if there is none
+            net.minecraft.item.ItemStack egg = EGGS.computeIfAbsent(t.getType(), ty -> {
+                var item = net.minecraft.item.SpawnEggItem.forEntity(ty);
+                return item == null ? net.minecraft.item.ItemStack.EMPTY : new net.minecraft.item.ItemStack(item);
+            });
+            float hurt = Math.min(1f, t.hurtTime / 10f);
+            if (egg.isEmpty()) {
+                UI.roundGradient(ctx, px, py, ps, ps, 10, Theme.LIGHT, Theme.DEEP);
+                String n = t.getName().getString();
+                String ini = n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+                UI.textCentered(ctx, ini, px + ps / 2f - UI.textWidth(ini, 22, true) / 2f, py, ps, 22, Theme.ON_ACCENT, true);
+            } else {
+                UI.round(ctx, px, py, ps, ps, 10, Theme.lerp(0xFF1C1E26, 0xFF5A1E24, hurt));
+                UI.roundGradient(ctx, px, py, ps, ps, 10, Theme.withAlpha(Theme.LIGHT, 0x40), Theme.withAlpha(Theme.DEEP, 0x18));
+                if (UI.alpha >= 0.5f) { // items cannot be faded, so the egg steps out halfway through the fade
+                    mat.pushMatrix();
+                    mat.translate(px + 7, py + 7);
+                    mat.scale(36 / 16f, 36 / 16f);
+                    ctx.drawItem(egg, 0, 0);
+                    mat.popMatrix();
+                }
+            }
         }
         int tx = px + ps + 14, right = x + w - 14;
         UI.text(ctx, t.getName().getString(), tx, y + 14, 16, 0xFFFFFFFF, true);

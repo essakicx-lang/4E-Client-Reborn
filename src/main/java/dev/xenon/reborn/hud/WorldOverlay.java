@@ -24,6 +24,31 @@ import net.minecraft.world.chunk.WorldChunk;
 public final class WorldOverlay {
     private WorldOverlay() {}
 
+    // When each highlighted thing was first seen, so new boxes fade and pop in instead of appearing at once.
+    private static final java.util.Map<Long, long[]> SEEN = new java.util.HashMap<>();
+    private static long frame;
+
+    /** 0 when {@code key} first shows up, easing to 1 over a quarter second. */
+    private static float appear(long key, long now) {
+        long[] s = SEEN.computeIfAbsent(key, k -> new long[]{now, frame});
+        if (frame - s[1] > 30) s[0] = now; // gone for a while: fade in again
+        s[1] = frame;
+        return Math.min(1f, (now - s[0]) / 260f);
+    }
+
+    /** Dims boxes far from the camera so a screen full of distant ones stays readable. */
+    private static float distFade(Vec3d cam, Box b) {
+        double d = cam.distanceTo(b.getCenter());
+        double t = Math.max(0, Math.min(1, (d - 20) / 80));
+        return (float) (1 - 0.6 * t * t * (3 - 2 * t));
+    }
+
+    private static float shown(float a) { return dev.xenon.reborn.util.UI.easeOutCubic(a); }
+
+    private static Box pop(Box b, float a) {
+        return WorldRender.scaled(b, 0.82 + 0.18 * dev.xenon.reborn.util.UI.easeOutBack(a));
+    }
+
     public static void render(WorldRenderContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.world == null || mc.player == null) return;
@@ -42,7 +67,9 @@ public final class WorldOverlay {
         Effects.renderTarget(ms, ctx.consumers().getBuffer(WorldRender.GLOW_XRAY), null, cam, td);
         Vec3d eye = cam.add(mc.player.getRotationVec(td).multiply(0.5));
         // gather first, then draw each render layer in one go (switching layers mid-way would close the buffer)
-        record Outline(Box box, int color, int fillColor) {}
+        record Outline(Box box, int color, int fillColor, float k) {}
+        long now = System.currentTimeMillis();
+        if (++frame % 60 == 0) SEEN.values().removeIf(v -> frame - v[1] > 30);
         record Line(Vec3d a, Vec3d b, int color, float width) {}
         java.util.List<Outline> boxes = new java.util.ArrayList<>();
         java.util.List<Line> lines = new java.util.ArrayList<>();
@@ -65,6 +92,41 @@ public final class WorldOverlay {
                 float dist = mc.player.distanceTo(e);
                 int color = Theme.lerp(0xFFFF4040, Theme.MID, Math.min(1, dist / 40.0));
                 lines.add(new Line(eye, pos, color, pe.tracerWidth.get().floatValue()));
+            }
+        }
+
+        StorageESP se = ModuleManager.get(StorageESP.class);
+        if (se.isEnabled()) {
+            int r = mc.options.getClampedViewDistance();
+            ChunkPos me = mc.player.getChunkPos();
+            for (int cx = me.x - r; cx <= me.x + r; cx++) for (int cz = me.z - r; cz <= me.z + r; cz++) {
+                if (!(mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false) instanceof WorldChunk chunk)) continue;
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    int c = se.color(be);
+                    if (c == 0) continue;
+                    float a = appear(be.getPos().asLong() * 31 + 1, now);
+                    Box box = pop(new Box(be.getPos()).contract(0.0625), a);
+                    float k = shown(a) * distFade(cam, box);
+                    boxes.add(new Outline(box, c, se.fill.get() ? Theme.withAlpha(c, 0x34) : 0, k));
+                    if (se.tracers.get()) lines.add(new Line(eye, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xB0), k), 1.5f));
+                }
+            }
+        }
+
+        BlockESP bes = ModuleManager.get(BlockESP.class);
+        if (bes.isEnabled()) {
+            double maxSq = bes.range.get() * bes.range.get();
+            Vec3d me = mc.player.getEntityPos();
+            for (ChunkScanner.Result res : ChunkScanner.results().values()) for (BlockPos p : res.blocks) {
+                if (p.toCenterPos().squaredDistanceTo(me) > maxSq) continue;
+                var st = mc.world.getBlockState(p);
+                if (!bes.matches(st)) continue; // mined since the scan
+                int c = bes.color(st);
+                float a = appear(p.asLong() * 31 + 2, now);
+                Box box = pop(new Box(p), a);
+                float k = shown(a) * distFade(cam, box);
+                boxes.add(new Outline(box, c, Theme.withAlpha(c, 0x2C), k));
+                if (bes.tracers.get()) lines.add(new Line(eye, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xB0), k), 1.5f));
             }
         }
 
@@ -92,9 +154,19 @@ public final class WorldOverlay {
             for (Entity e : mc.world.getEntities()) {
                 if (!(e instanceof net.minecraft.entity.ItemEntity it) || !ie.shows(it) || e.squaredDistanceTo(mc.player) > maxSq) continue;
                 Vec3d off = e.getLerpedPos(td).subtract(e.getEntityPos()).add(0, ItemESP.bob(it, td), 0);
-                Box b = e.getBoundingBox().offset(off).expand(0.04);
+                float a = appear(((long) e.getId() << 3) | 3, now);
+                Box b = pop(e.getBoundingBox().offset(off).expand(0.04), a);
                 int c = ItemESP.color(it.getStack());
-                boxes.add(new Outline(b, Theme.withAlpha(c, 0xE0), Theme.withAlpha(c, 0x26)));
+                boxes.add(new Outline(b, Theme.withAlpha(c, 0xE0), Theme.withAlpha(c, 0x2A), shown(a)));
+            }
+        }
+
+        StashFinder sf = ModuleManager.get(StashFinder.class);
+        if (sf.isEnabled() && sf.highlight.get()) {
+            for (StashFinder.Stash st : sf.stashes().values()) {
+                Box b = st.bounds().expand(0.08);
+                float a = appear(BlockPos.ofFloored(b.getCenter()).asLong() * 31 + 4, now);
+                boxes.add(new Outline(b, 0xFFFFB13B, 0x1CFFB13B, shown(a)));
             }
         }
 
@@ -113,7 +185,12 @@ public final class WorldOverlay {
                 }
             }
         }
-        for (Outline o : boxes) if (o.fillColor != 0) WorldRender.boxFill(ms, fill, cam, o.box, o.fillColor);
+        // fills are stronger at the base and fade towards the lid
+        for (Outline o : boxes) if (o.fillColor != 0) {
+            float base = (o.fillColor >>> 24) * o.k;
+            WorldRender.boxFill(ms, fill, cam, o.box, Theme.withAlpha(o.fillColor, Math.min(255, Math.round(base * 1.6f))),
+                    Theme.withAlpha(o.fillColor, Math.round(base * 0.35f)));
+        }
         if (!chunkQuads.isEmpty()) {
             VertexConsumer glow = ctx.consumers().getBuffer(WorldRender.GLOW_XRAY);
             for (int i = 0; i < chunkQuads.size(); i++) {
@@ -122,7 +199,7 @@ public final class WorldOverlay {
             }
         }
         VertexConsumer vc = ctx.consumers().getBuffer(WorldRender.ESP_LINES);
-        for (Outline o : boxes) WorldRender.box(ms, vc, cam, o.box, o.color, 2f);
+        for (Outline o : boxes) WorldRender.glowBox(ms, vc, cam, o.box, WorldRender.fade(o.color, o.k), 2f);
         for (Line l : lines) WorldRender.line(ms, vc, cam, l.a, l.b, l.color, l.width);
     }
 }

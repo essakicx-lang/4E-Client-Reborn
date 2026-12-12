@@ -10,6 +10,6 @@ public class Fullbright extends Module {
     @Override public void onTick() { NightVision.keep(mc); }
 
     @Override public void onDisable() {
-        NightVision.clear(mc);
+        if (!dev.xenon.reborn.module.ModuleManager.get(Xray.class).isEnabled()) NightVision.clear(mc);
     }
 }

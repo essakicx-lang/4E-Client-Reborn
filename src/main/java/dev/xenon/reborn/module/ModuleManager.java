@@ -34,6 +34,10 @@ public final class ModuleManager {
         // Render
         MODULES.add(new PlayerESP());
         MODULES.add(new ItemESP());
+        MODULES.add(new StorageESP());
+        MODULES.add(new BlockESP());
+        MODULES.add(new Xray());
+        MODULES.add(new StashFinder());
         MODULES.add(new Shockwave());
         MODULES.add(new JumpCircles());
         MODULES.add(new TargetESP());

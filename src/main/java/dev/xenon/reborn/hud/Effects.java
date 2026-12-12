@@ -191,14 +191,13 @@ public final class Effects {
     public static void renderFill(MatrixStack ms, VertexConsumer vc, Vec3d cam) {
         long now = System.currentTimeMillis();
         MinecraftClient mc = MinecraftClient.getInstance();
-        Box ov = overlayBox(mc);
+        Box ov = animateOverlay(mc);
         BlockOverlay bo = ModuleManager.get(BlockOverlay.class);
         if (ov != null && bo.fill.get()) {
-            float prog = breakProgress(mc);
-            if (prog > 0 && bo.progress.get()) {
-                Box g = shrink(ov, prog);
-                WorldRender.boxFill(ms, vc, cam, g, Theme.withAlpha(Theme.MID, (int) (0x30 + 0x50 * prog)));
-            } else WorldRender.boxFill(ms, vc, cam, ov, Theme.withAlpha(Theme.MID, 0x22));
+            // a soft tint, stronger at the base; while mining, a square grows from the middle of every face
+            WorldRender.boxFill(ms, vc, cam, ov, Theme.withAlpha(Theme.MID, Math.round(0x34 * ovFade)), Theme.withAlpha(Theme.LIGHT, Math.round(0x0E * ovFade)));
+            if (ovProg > 0.005f && bo.progress.get())
+                growFaces(ms, vc, cam, ov, easeOutCubic(ovProg), Theme.withAlpha(Theme.lerp(Theme.MID, Theme.LIGHT, ovProg), Math.round((0x48 + 0x50 * ovProg) * ovFade)));
         }
         HoleESP he = ModuleManager.get(HoleESP.class);
         if (he.isEnabled()) for (HoleESP.Hole h : he.holes) {
@@ -347,6 +346,46 @@ public final class Effects {
         }
     }
 
+    // BlockOverlay animation: the box glides to the next block and fades in and out; break progress is smoothed
+    private static Box ovShown;
+    private static float ovFade, ovProg;
+    private static long ovNanos;
+
+    /** Advances the BlockOverlay animation once per frame and returns the box to draw, or null. */
+    private static Box animateOverlay(MinecraftClient mc) {
+        long n = System.nanoTime();
+        float dt = ovNanos == 0 ? 0f : Math.min(0.1f, (n - ovNanos) / 1e9f);
+        ovNanos = n;
+        Box target = overlayBox(mc);
+        if (target != null) {
+            // a short hop glides; a jump across the world (or the first frame) snaps
+            if (ovShown == null || ovFade < 0.05f || ovShown.getCenter().squaredDistanceTo(target.getCenter()) > 9) ovShown = target;
+            else {
+                double k = 1 - Math.exp(-24 * dt);
+                ovShown = new Box(ovShown.minX + (target.minX - ovShown.minX) * k, ovShown.minY + (target.minY - ovShown.minY) * k,
+                        ovShown.minZ + (target.minZ - ovShown.minZ) * k, ovShown.maxX + (target.maxX - ovShown.maxX) * k,
+                        ovShown.maxY + (target.maxY - ovShown.maxY) * k, ovShown.maxZ + (target.maxZ - ovShown.maxZ) * k);
+            }
+        }
+        ovFade += ((target != null ? 1f : 0f) - ovFade) * (1 - (float) Math.exp(-(target != null ? 16 : 10) * dt));
+        float prog = target != null ? breakProgress(mc) : 0f;
+        ovProg = prog < ovProg - 0.2f ? prog : ovProg + (prog - ovProg) * (1 - (float) Math.exp(-18 * dt)); // a reset snaps back
+        if (ovFade < 0.01f) { ovShown = null; ovFade = 0; }
+        return ovShown;
+    }
+
+    /** A square centred on each face of {@code b}, {@code p} of the face's size, sitting just outside it. */
+    private static void growFaces(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box b, double p, int c) {
+        double cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, cz = (b.minZ + b.maxZ) / 2;
+        double hx = b.getLengthX() / 2 * p, hy = b.getLengthY() / 2 * p, hz = b.getLengthZ() / 2 * p, e = 0.004;
+        for (double y : new double[]{b.minY - e, b.maxY + e})
+            WorldRender.quad(ms, vc, cam, new Vec3d(cx - hx, y, cz - hz), c, new Vec3d(cx + hx, y, cz - hz), c, new Vec3d(cx + hx, y, cz + hz), c, new Vec3d(cx - hx, y, cz + hz), c);
+        for (double x : new double[]{b.minX - e, b.maxX + e})
+            WorldRender.quad(ms, vc, cam, new Vec3d(x, cy - hy, cz - hz), c, new Vec3d(x, cy - hy, cz + hz), c, new Vec3d(x, cy + hy, cz + hz), c, new Vec3d(x, cy + hy, cz - hz), c);
+        for (double z : new double[]{b.minZ - e, b.maxZ + e})
+            WorldRender.quad(ms, vc, cam, new Vec3d(cx - hx, cy - hy, z), c, new Vec3d(cx + hx, cy - hy, z), c, new Vec3d(cx + hx, cy + hy, z), c, new Vec3d(cx - hx, cy + hy, z), c);
+    }
+
     /** Outline box of the block under the crosshair, if BlockOverlay is on. */
     private static Box overlayBox(MinecraftClient mc) {
         if (!ModuleManager.get(BlockOverlay.class).isEnabled() || mc.world == null) return null;
@@ -363,13 +402,6 @@ public final class Effects {
         var im = mc.interactionManager;
         if (im == null || !im.breakingBlock || !(mc.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult hit)) return 0;
         return hit.getBlockPos().equals(im.currentBreakingPos) ? Math.min(1, im.currentBreakingProgress) : 0;
-    }
-
-    private static Box shrink(Box b, float p) {
-        Vec3d c = b.getCenter();
-        double k = 0.5 * p;
-        return new Box(c.x - b.getLengthX() * k, c.y - b.getLengthY() * k, c.z - b.getLengthZ() * k,
-                c.x + b.getLengthX() * k, c.y + b.getLengthY() * k, c.z + b.getLengthZ() * k);
     }
 
     /** How lit a block is: bright as the wave front reaches it, fading over the trail behind the front. */
@@ -389,12 +421,14 @@ public final class Effects {
     public static void renderLines(MatrixStack ms, VertexConsumer vc, Vec3d cam) {
         long now = System.currentTimeMillis();
         MinecraftClient mcl = MinecraftClient.getInstance();
-        Box ov = overlayBox(mcl);
-        if (ov != null) WorldRender.box(ms, vc, cam, ov, Theme.withAlpha(Theme.LIGHT, 240), 2.5f);
+        Box ov = ovShown;
+        if (ov != null) {
+            WorldRender.glowBox(ms, vc, cam, ov, Theme.withAlpha(Theme.LIGHT, Math.round(240 * ovFade)), 2.2f);
+        }
         HoleESP he = ModuleManager.get(HoleESP.class);
         if (he.isEnabled()) for (HoleESP.Hole h : he.holes) {
             int c = Theme.withAlpha(h.bedrock() ? 0xFF3BE07A : Theme.LIGHT, 230);
-            WorldRender.box(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02).expand(0.002, 0, 0.002), c, 2f);
+            WorldRender.glowBox(ms, vc, cam, new Box(h.pos()).withMaxY(h.pos().getY() + 0.02).expand(0.002, 0, 0.002), c, 2f);
         }
         if (ModuleManager.get(Shockwave.class).outline.get()) for (BlockWave w : BLOCK_WAVES) {
             double t = (now - w.start) / (double) w.life;

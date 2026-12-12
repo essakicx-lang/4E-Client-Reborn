@@ -5,7 +5,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 
 /**
- * The client-side night vision used by Fullbright. It has no icon and no particles, which is how it is
+ * The client-side night vision used by Fullbright and Xray. It has no icon and no particles, which is how it is
  * told apart from a real potion: a real night vision effect is never overwritten or removed by these modules.
  */
 public final class NightVision {
