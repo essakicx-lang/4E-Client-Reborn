@@ -211,7 +211,7 @@ public class OreSim extends Module {
     private boolean simHasSeed;
     private int lastCenter = Integer.MIN_VALUE, queueAge;
     private final Set<Feat> broken = new HashSet<>();
-    private boolean toldNoSeed;
+    private boolean toldNoSeed, toldTooClose;
 
     /**
      * Touching ores of one kind drawn as one shape: for each block, the faces that face out of the vein and the edges of
@@ -238,6 +238,7 @@ public class OreSim extends Module {
         if (dims == null) return buildError != null ? "error" : "loading";
         Long seed = seed();
         if (seed == null) return "no seed";
+        if (donutTooClose()) return "175k+ only";
         int[] c = check();
         return c[0] >= 12 ? Math.round(100f * c[1] / c[0]) + "% match" : null;
     }
@@ -263,6 +264,15 @@ public class OreSim extends Module {
             if (!found.isEmpty()) reset();
             return;
         }
+        if (donutTooClose()) {
+            if (!toldTooClose) {
+                toldTooClose = true;
+                ModuleManager.get(Notifications.class).alert(this, "On DonutSMP ores only match 175,000+ blocks out on X or Z");
+            }
+            if (!found.isEmpty() || !veins.isEmpty()) reset();
+            return;
+        }
+        toldTooClose = false;
         Dim dim = ds.get(w.getRegistryKey() == World.NETHER ? World.NETHER : w.getRegistryKey() == World.END ? null : World.OVERWORLD);
         if (w != simWorld || !simHasSeed || simSeed != seed) { reset(); simWorld = w; simSeed = seed; simHasSeed = true; }
         if (dim == null) { veins = List.of(); return; }
@@ -585,11 +595,27 @@ public class OreSim extends Module {
     private static final Path SEEDS = FabricLoader.getInstance().getConfigDir().resolve("4e-oresim-seeds.txt");
     private static Map<String, Long> seeds;
 
-    /** The seed for where you are: the real one in singleplayer, otherwise the one you saved for this server. */
+    /** DonutSMP's world seed, as the Petey+ OreSim Miner shipped it. Only right 175,000+ blocks out on X or Z. */
+    static final long DONUT_SEED = 6608149111735331168L;
+    static final int DONUT_EDGE = 175_000;
+
+    /** The seed for where you are: the real one in singleplayer, otherwise the one you saved for this server (DonutSMP's by default there). */
     public Long seed() {
         if (mc.getServer() != null && mc.getServer().getOverworld() != null) return mc.getServer().getOverworld().getSeed();
         String key = serverKey();
-        return key == null ? null : seeds().get(key);
+        if (key == null) return null;
+        Long s = seeds().get(key);
+        return s != null ? s : onDonut() ? DONUT_SEED : null;
+    }
+
+    static boolean onDonut() {
+        String key = serverKey();
+        return key != null && key.contains("donutsmp");
+    }
+
+    /** On DonutSMP the land near spawn was made differently, so OreSim only works 175,000+ blocks out. */
+    boolean donutTooClose() {
+        return onDonut() && mc.player != null && Math.abs(mc.player.getX()) < DONUT_EDGE && Math.abs(mc.player.getZ()) < DONUT_EDGE;
     }
 
     private static String serverKey() {
@@ -654,10 +680,12 @@ public class OreSim extends Module {
                 Long s = os.seed();
                 if (dims == null) { say(buildError != null ? "OreSim couldn't load world generation data: " + buildError : "OreSim is loading, try again in a second."); return true; }
                 if (s == null) { say("No seed for this server yet. Type .oresim seed <seed>"); return true; }
+                if (os.donutTooClose()) { say("Using DonutSMP's seed. Ores only match 175,000+ blocks out on X or Z, so go out there first."); return true; }
                 int[] c = os.check();
                 String exp = c[0] == 0 ? "no ores touching air seen yet" : Math.round(100f * c[1] / c[0]) + "% of " + c[0] + " ores touching air are really there";
                 String all = mc.getServer() != null && c[2] > 0 ? ", " + Math.round(100f * c[3] / c[2]) + "% of all " + c[2] : "";
-                say("Seed " + s + ": " + os.found.size() + " chunks worked out, " + exp + all
+                boolean donut = onDonut() && serverKey() != null && !seeds().containsKey(serverKey());
+                say((donut ? "DonutSMP seed " : "Seed ") + s + ": " + os.found.size() + " chunks worked out, " + exp + all
                         + (c[0] >= 12 && c[1] * 2 < c[0] ? ". That's low: the seed is probably wrong, or the server changes ore generation." : "."));
             }
         }

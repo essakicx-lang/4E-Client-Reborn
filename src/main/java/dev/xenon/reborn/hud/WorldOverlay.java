@@ -59,6 +59,39 @@ public final class WorldOverlay {
         return WorldRender.scaled(b, 0.82 + 0.18 * dev.xenon.reborn.util.UI.easeOutBack(a));
     }
 
+    private static boolean ghostsWork = true;
+
+    /** A HiddenESP block to draw see-through: its state, the pop-in scale and the fade. */
+    private record Ghost(BlockPos pos, net.minecraft.block.BlockState state, float scale, float k) {}
+
+    /**
+     * HiddenESP's blocks, drawn as their real models at 60% through walls.
+     * Done in one go on its own layer, before the box fills, so the other buffers are not interrupted.
+     */
+    private static void renderGhosts(WorldRenderContext ctx, MatrixStack ms, Vec3d cam, java.util.List<Ghost> ghosts) {
+        if (!ghostsWork) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        try {
+            VertexConsumer base = ctx.consumers().getBuffer(net.minecraft.client.render.RenderLayers.textSeeThrough(
+                    net.minecraft.client.texture.SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE));
+            for (Ghost g : ghosts) {
+                BlockPos p = g.pos;
+                float scale = g.scale, k = g.k;
+                var model = mc.getBlockRenderManager().getModel(g.state);
+                ms.push();
+                ms.translate(p.getX() - cam.x + 0.5, p.getY() - cam.y + 0.5, p.getZ() - cam.z + 0.5);
+                ms.scale(scale, scale, scale);
+                ms.translate(-0.5, -0.5, -0.5);
+                net.minecraft.client.render.block.BlockModelRenderer.render(ms.peek(), new dev.xenon.reborn.util.FadedVertexConsumer(base, 0.6f * k),
+                        model, 1f, 1f, 1f, 0xF000F0, net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+                ms.pop();
+            }
+        } catch (Throwable t) {
+            ghostsWork = false; // boxes only from here on
+            dev.xenon.reborn.XenonClient.LOGGER.error("HiddenESP block models failed, showing boxes only", t);
+        }
+    }
+
     public static void render(WorldRenderContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.world == null || mc.player == null) return;
@@ -191,19 +224,25 @@ public final class WorldOverlay {
         }
 
         HiddenESP hx = ModuleManager.get(HiddenESP.class);
+        java.util.List<Ghost> ghosts = new java.util.ArrayList<>();
         if (hx.isEnabled()) {
             long life = hx.life();
             Vec3d from = dev.xenon.reborn.util.Projection.tracerStart("Crosshair", td);
+            java.util.Set<Long> modelled = new java.util.HashSet<>();
             for (HiddenESP.Find f : hx.finds()) {
                 float k = f.fade(now, life);
                 if (k <= 0.01f) continue;
-                boolean onBlock = f.kind != HiddenESP.Kind.PLAYER && f.kind != HiddenESP.Kind.MOB;
+                boolean onBlock = f.onBlock();
                 float a = appear(f.pos.asLong() * 31 + 5 + f.kind.ordinal() * 7L, now);
-                Box box = onBlock ? new Box(f.pos).expand(0.004) : Box.of(f.point.add(0, 0.25, 0), 0.5, 0.5, 0.5);
+                Box box = f.area != null ? f.area.expand(0.06) : onBlock ? new Box(f.pos).expand(0.004) : Box.of(f.point.add(0, 0.25, 0), 0.5, 0.5, 0.5);
                 box = pop(box, a);
-                float flash = Math.max(0, 1 - (now - f.last) / 700f); // fresh activity flares up for a moment
+                float flash = Math.max(0, 1 - (now - f.ping) / 700f); // fresh activity flares up for a moment
                 float kk = shown(a) * k;
-                boxes.add(new Outline(box, f.kind.color, Theme.withAlpha(f.kind.color, Math.round(0x2C + 0x50 * flash)), kk, true));
+                // with the real block drawn inside, the fill only tints it
+                boolean model = hx.models.get() && onBlock && f.model() != null;
+                if (model && modelled.add(f.pos.asLong()))
+                    ghosts.add(new Ghost(f.pos, f.model(), (float) (0.82 + 0.18 * dev.xenon.reborn.util.UI.easeOutBack(a)), kk));
+                boxes.add(new Outline(box, f.kind.color, Theme.withAlpha(f.kind.color, Math.round((model ? 0x14 : 0x2C) + 0x50 * flash)), kk, true));
                 // footstep trails would be a fan of lines: only fresh ones get a tracer
                 if (hx.tracers.get() && (onBlock || now - f.last < 3000))
                     lines.add(new Line(from, box.getCenter(), WorldRender.fade(Theme.withAlpha(f.kind.color, 0xB8), kk), 1.4f, true));
@@ -227,6 +266,7 @@ public final class WorldOverlay {
         }
 
         if (boxes.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty()) return;
+        if (!ghosts.isEmpty()) renderGhosts(ctx, ms, cam, ghosts);
         VertexConsumer fill = ctx.consumers().getBuffer(WorldRender.FILL_XRAY);
         if (!chams.isEmpty()) {
             int a = (int) (255 * pe.chamsAlpha.get());

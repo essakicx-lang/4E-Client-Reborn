@@ -19,13 +19,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Staff list for the HUD. Staff are the names on your list (config/4e-admins.txt, or .admin add in chat)
- * plus, if Detect Ranks is on, anyone whose tab-list name carries a staff rank tag like [Admin] or [Mod].
+ * Staff list for the HUD. Staff are the names on your list (config/4e-admins.txt, or .admin add in chat),
+ * DonutSMP's own staff if Donut Staff List is on, plus, if Detect Ranks is on, anyone whose tab-list name carries a staff rank tag like [Admin] or [Mod].
  * Online status comes from the tab list.
  */
 public class AdminList extends Module {
     public final BooleanSetting showOffline = add(new BooleanSetting("Show Offline", true));
     public final BooleanSetting detectRanks = add(new BooleanSetting("Detect Ranks", true));
+    public final BooleanSetting donutStaff = add(new BooleanSetting("Donut Staff List", true));
     public final BooleanSetting alerts = add(new BooleanSetting("Join Alerts", true));
     public final BooleanSetting warnOnScreen = add(new BooleanSetting("Warn On Screen", true));
     public final BooleanSetting warnSound = add(new BooleanSetting("Warning Sound", true));
@@ -33,6 +34,20 @@ public class AdminList extends Module {
     public AdminList() { super("AdminList", "Shows which staff are online. Add names in chat with .admin add <name>.", Category.DONUT); }
 
     public static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("4e-admins.txt");
+
+    /**
+     * DonutSMP's staff (from the Petey+ addon's list, taken from donutsmpwiki.com), with the rank group each is in.
+     * Minecraft names are unique, so these count on any server, but they only show on the card while online.
+     */
+    private static final Map<String, String> DONUT_STAFF = new HashMap<>();
+    static {
+        donut("Manager", "drdonutt", "archivepedro", "evify", "noahvdaa", "zababi", "0g9", "owen1212055");
+        donut("Admin", "w1zox_", "itszdeath", "fluffymaster07", "gsmusie", "frwost");
+        donut("Mod", "pastagamer", "bloodspulse", "showered", "munkerlich", "_chaon", "0gsummer");
+        donut("Helper", "fallerfly", "bobisfound", "napooo_", "u_vv", "auzzitech", "zeef69", "frenk_btw", "ryuui_", "lzouzmp5",
+                "dough4", "captainmoose35", "cryptodaveyt", "8d50", "auwill", "shyaly", "2dey", "m1xel79", "applynow");
+    }
+    private static void donut(String rank, String... names) { for (String n : names) DONUT_STAFF.put(n, rank); }
 
     /** One row of the list. {@code entry} is null when they are offline. */
     public record Staff(String name, String rank, int order, boolean listed, PlayerListEntry entry) {
@@ -75,6 +90,13 @@ public class AdminList extends Module {
             PlayerListEntry e = tab.get(n.getKey());
             String rank = e == null ? null : rankOf(e);
             out.put(n.getKey(), new Staff(e == null ? n.getValue() : e.getProfile().name(), rank == null ? "Staff" : rank, order(rank), true, e));
+        }
+        if (donutStaff.get()) for (var t : tab.entrySet()) {
+            String group = DONUT_STAFF.get(t.getKey());
+            if (group == null || out.containsKey(t.getKey()) || (mc.player != null && t.getValue().getProfile().id().equals(mc.player.getUuid()))) continue;
+            String rank = rankOf(t.getValue());
+            if (rank == null) rank = group;
+            out.put(t.getKey(), new Staff(t.getValue().getProfile().name(), rank, order(rank), false, t.getValue()));
         }
         if (detectRanks.get()) for (var t : tab.entrySet()) {
             if (out.containsKey(t.getKey()) || (mc.player != null && t.getValue().getProfile().id().equals(mc.player.getUuid()))) continue;

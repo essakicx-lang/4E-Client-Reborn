@@ -162,8 +162,8 @@ public final class Overlays {
             boolean near = false;
             for (HiddenESP.Find o : placed) if (o.kind == f.kind && o.point.squaredDistanceTo(f.point) < 9) { near = true; break; }
             if (near) continue;
-            boolean onBlock = f.kind != HiddenESP.Kind.PLAYER && f.kind != HiddenESP.Kind.MOB;
-            Vec3d at = onBlock ? f.pos.toCenterPos().add(0, 0.95, 0) : f.point.add(0, 0.85, 0);
+            Vec3d at = f.area != null ? new Vec3d(f.point.x, f.area.maxY + 0.45, f.point.z)
+                    : f.onBlock() ? f.pos.toCenterPos().add(0, 0.95, 0) : f.point.add(0, 0.85, 0);
             float[] s = design(at);
             if (s == null) continue;
             long age = (now - f.last) / 1000;
