@@ -38,6 +38,7 @@ public final class ModuleManager {
         MODULES.add(new BlockESP());
         MODULES.add(new Xray());
         MODULES.add(new StashFinder());
+        MODULES.add(new HiddenESP());
         MODULES.add(new Shockwave());
         MODULES.add(new JumpCircles());
         MODULES.add(new TargetESP());
@@ -59,6 +60,7 @@ public final class ModuleManager {
         // Basefinding
         MODULES.add(new ChunkFinder());
         MODULES.add(new CaveAnalyzer());
+        MODULES.add(new OreSim());
         // Donut
         MODULES.add(new SessionTimer());
         MODULES.add(new StreamerMode());

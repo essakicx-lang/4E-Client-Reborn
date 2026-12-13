@@ -27,6 +27,8 @@ public class AdminList extends Module {
     public final BooleanSetting showOffline = add(new BooleanSetting("Show Offline", true));
     public final BooleanSetting detectRanks = add(new BooleanSetting("Detect Ranks", true));
     public final BooleanSetting alerts = add(new BooleanSetting("Join Alerts", true));
+    public final BooleanSetting warnOnScreen = add(new BooleanSetting("Warn On Screen", true));
+    public final BooleanSetting warnSound = add(new BooleanSetting("Warning Sound", true));
 
     public AdminList() { super("AdminList", "Shows which staff are online. Add names in chat with .admin add <name>.", Category.DONUT); }
 
@@ -38,16 +40,25 @@ public class AdminList extends Module {
         public boolean spectator() { return entry != null && entry.getGameMode() == GameMode.SPECTATOR; }
     }
 
+    /** The latest thing a staff member did: joined, left, went into or out of spectator. */
+    public record Change(String name, String rank, String what, boolean danger, long time) {}
+
     private final Map<String, String> names = new LinkedHashMap<>(); // lower case -> as typed
+    private final Map<String, Long> changedAt = new HashMap<>();
+    private Set<String> wasSpectating = new HashSet<>();
+    private Change latest;
     private long fileTime = -1, nextFileCheck;
     private List<Staff> rows = List.of();
     private Set<String> wasOnline;
     private Object lastHandler;
 
     public List<Staff> rows() { return rows; }
+    public Change latest() { return latest; }
+    /** When this staff member last changed (for the pulse on their row), or 0. */
+    public long changedAt(String name) { return changedAt.getOrDefault(name, 0L); }
     public Set<String> listed() { return Collections.unmodifiableSet(new LinkedHashSet<>(names.values())); }
 
-    @Override public void onEnable() { wasOnline = null; refresh(); }
+    @Override public void onEnable() { wasOnline = null; latest = null; refresh(); }
 
     @Override public void onTick() { if (mc.player != null && mc.player.age % 10 == 0) refresh(); }
 
@@ -55,7 +66,7 @@ public class AdminList extends Module {
         loadIfChanged();
         var nh = mc.getNetworkHandler();
         if (nh == null) { rows = List.of(); return; }
-        if (nh != lastHandler) { lastHandler = nh; wasOnline = null; } // new server: don't alert for everyone already on
+        if (nh != lastHandler) { lastHandler = nh; wasOnline = null; latest = null; changedAt.clear(); } // new server: don't alert for everyone already on
         Map<String, PlayerListEntry> tab = new HashMap<>();
         for (PlayerListEntry e : nh.getPlayerList()) tab.put(e.getProfile().name().toLowerCase(Locale.ROOT), e);
 
@@ -74,14 +85,31 @@ public class AdminList extends Module {
         list.sort(Comparator.comparing((Staff s) -> !s.online()).thenComparingInt(Staff::order).thenComparing(s -> s.name().toLowerCase(Locale.ROOT)));
         rows = list;
 
-        Set<String> now = new HashSet<>();
-        for (Staff s : list) if (s.online()) now.add(s.name());
-        if (wasOnline != null && alerts.get()) {
-            Notifications n = ModuleManager.get(Notifications.class);
-            for (String s : now) if (!wasOnline.contains(s)) n.alert(this, s + " joined");
-            for (String s : wasOnline) if (!now.contains(s)) n.alert(this, s + " left");
+        Set<String> now = new HashSet<>(), spec = new HashSet<>();
+        Map<String, Staff> byName = new HashMap<>();
+        for (Staff s : list) {
+            byName.put(s.name(), s);
+            if (s.online()) now.add(s.name());
+            if (s.spectator()) spec.add(s.name());
+        }
+        if (wasOnline != null) {
+            for (String s : now) if (!wasOnline.contains(s)) changed(byName.get(s), "joined", true);
+            for (String s : wasOnline) if (!now.contains(s)) changed(byName.get(s), "left", false);
+            for (String s : spec) if (!wasSpectating.contains(s) && wasOnline.contains(s)) changed(byName.get(s), "went into spectator", true);
+            for (String s : wasSpectating) if (!spec.contains(s) && now.contains(s)) changed(byName.get(s), "left spectator", false);
         }
         wasOnline = now;
+        wasSpectating = spec;
+    }
+
+    private void changed(Staff s, String what, boolean danger) {
+        if (s == null) return;
+        long t = System.currentTimeMillis();
+        latest = new Change(s.name(), s.rank(), what, danger, t);
+        changedAt.put(s.name(), t);
+        if (alerts.get()) ModuleManager.get(Notifications.class).alert(this, s.name() + " " + what);
+        if (danger && warnSound.get())
+            mc.getSoundManager().play(net.minecraft.client.sound.PositionedSoundInstance.ui(net.minecraft.sound.SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), 0.8f, 0.6f));
     }
 
     // ------------------------------------------------------------------ rank tags

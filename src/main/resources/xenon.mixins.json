@@ -17,7 +17,9 @@
     "BlockRenderManagerMixin",
     "LivingEntityMixin",
     "CloudRendererMixin",
-    "HeldItemRendererMixin"
+    "HeldItemRendererMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "HeightRangeAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

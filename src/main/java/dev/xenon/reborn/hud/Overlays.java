@@ -29,6 +29,8 @@ public final class Overlays {
         if (ie.isEnabled() && ie.labels.get()) itemLabels(ctx, mc, ie, td);
         StashFinder sf = ModuleManager.get(StashFinder.class);
         if (sf.isEnabled() && sf.highlight.get()) stashLabels(ctx, sf);
+        HiddenESP hx = ModuleManager.get(HiddenESP.class);
+        if (hx.isEnabled() && hx.labels.get()) hiddenLabels(ctx, mc, hx);
         CaveAnalyzer ca = ModuleManager.get(CaveAnalyzer.class);
         if (ca.isEnabled() && ca.labels.get()) CaveLabels.render(ctx, mc, ca);
     }
@@ -139,6 +141,49 @@ public final class Overlays {
             float[] s = design(new Vec3d((b.minX + b.maxX) / 2, b.maxY + 0.6, (b.minZ + b.maxZ) / 2));
             if (s == null) continue;
             pill(ctx, "Stash  " + st.count() + " containers", s[0], s[1], 14f, 0xFFFFB13B);
+        }
+    }
+
+    /**
+     * HiddenESP labels: newest first, one per kind of thing in any 3-block area, nudged up so they never overlap.
+     * "chest opened ×3 · 24m · 5s"
+     */
+    private static void hiddenLabels(DrawContext ctx, MinecraftClient mc, HiddenESP hx) {
+        long now = System.currentTimeMillis(), life = hx.life();
+        List<HiddenESP.Find> list = new ArrayList<>(hx.finds());
+        list.sort((a, b) -> Long.compare(b.last, a.last));
+        List<HiddenESP.Find> placed = new ArrayList<>();
+        List<float[]> rects = new ArrayList<>();
+        Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
+        for (HiddenESP.Find f : list) {
+            if (placed.size() >= 14) break;
+            float k = f.fade(now, life);
+            if (k <= 0.02f) continue;
+            boolean near = false;
+            for (HiddenESP.Find o : placed) if (o.kind == f.kind && o.point.squaredDistanceTo(f.point) < 9) { near = true; break; }
+            if (near) continue;
+            boolean onBlock = f.kind != HiddenESP.Kind.PLAYER && f.kind != HiddenESP.Kind.MOB;
+            Vec3d at = onBlock ? f.pos.toCenterPos().add(0, 0.95, 0) : f.point.add(0, 0.85, 0);
+            float[] s = design(at);
+            if (s == null) continue;
+            long age = (now - f.last) / 1000;
+            String text = f.what + (f.progress >= 0 && now - f.last < 1500 ? " " + (f.progress + 1) * 10 + "%" : "")
+                    + (f.count > 1 ? " ×" + f.count : "") + "  ·  " + Math.round(cam.distanceTo(at)) + "m" + (age >= 1 ? "  ·  " + age + "s" : "");
+            float size = 13f;
+            float w = UI.textWidth(text, size, false) + 30, h = size + 12;
+            float x = s[0], y = s[1];
+            for (int tries = 0; tries < 8; tries++) {
+                boolean hit = false;
+                for (float[] r : rects) if (Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < h + 2) { hit = true; break; }
+                if (!hit) break;
+                y -= h + 4;
+            }
+            rects.add(new float[]{x, y, w});
+            placed.add(f);
+            float prev = UI.alpha;
+            UI.alpha = prev * k;
+            pill(ctx, text, x, y, size, f.kind.color);
+            UI.alpha = prev;
         }
     }
 

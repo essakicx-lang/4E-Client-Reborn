@@ -137,6 +137,38 @@ public final class WorldRender {
         quad(ms, vc, cam, D, bottom, a, bottom, e, top, h, top);
     }
 
+    /** The faces of block {@code p} whose bit is set in {@code open} (bit = Direction ordinal), one colour. */
+    public static void blockFaces(MatrixStack ms, VertexConsumer vc, Vec3d cam, long p, int open, int c) {
+        double x0 = net.minecraft.util.math.BlockPos.unpackLongX(p), y0 = net.minecraft.util.math.BlockPos.unpackLongY(p), z0 = net.minecraft.util.math.BlockPos.unpackLongZ(p);
+        double x1 = x0 + 1, y1 = y0 + 1, z1 = z0 + 1;
+        Vec3d a = new Vec3d(x0, y0, z0), B = new Vec3d(x1, y0, z0), C = new Vec3d(x1, y0, z1), D = new Vec3d(x0, y0, z1);
+        Vec3d e = new Vec3d(x0, y1, z0), f = new Vec3d(x1, y1, z0), g = new Vec3d(x1, y1, z1), h = new Vec3d(x0, y1, z1);
+        if ((open & 1) != 0) quad(ms, vc, cam, a, c, B, c, C, c, D, c);   // down
+        if ((open & 2) != 0) quad(ms, vc, cam, e, c, f, c, g, c, h, c);   // up
+        if ((open & 4) != 0) quad(ms, vc, cam, a, c, B, c, f, c, e, c);   // north
+        if ((open & 8) != 0) quad(ms, vc, cam, C, c, D, c, h, c, g, c);   // south
+        if ((open & 16) != 0) quad(ms, vc, cam, D, c, a, c, e, c, h, c);  // west
+        if ((open & 32) != 0) quad(ms, vc, cam, B, c, C, c, g, c, f, c);  // east
+    }
+
+    /**
+     * The edges of block {@code p} whose bit is set in {@code mask}, numbered like OreSim.EDGES:
+     * 0-3 run along X, 4-7 along Y, 8-11 along Z.
+     */
+    public static void blockEdges(MatrixStack ms, VertexConsumer vc, Vec3d cam, long p, int mask, int color, float width) {
+        double x = net.minecraft.util.math.BlockPos.unpackLongX(p), y = net.minecraft.util.math.BlockPos.unpackLongY(p), z = net.minecraft.util.math.BlockPos.unpackLongZ(p);
+        for (int k = 0; k < 12; k++) {
+            if ((mask >> k & 1) == 0) continue;
+            int i = k & 3; // which corner of the cross-section: bit 0 = second face is the high side, bit 1 = first face is
+            double u = (i >> 1) & 1, v = i & 1;
+            Vec3d a, b;
+            if (k < 4) { a = new Vec3d(x, y + u, z + v); b = new Vec3d(x + 1, y + u, z + v); }
+            else if (k < 8) { a = new Vec3d(x + u, y, z + v); b = new Vec3d(x + u, y + 1, z + v); }
+            else { a = new Vec3d(x + u, y + v, z); b = new Vec3d(x + u, y + v, z + 1); }
+            line(ms, vc, cam, a, b, color, width);
+        }
+    }
+
     /** A crisp outline with a soft two-step halo behind it. */
     public static void glowBox(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box box, int color, float width) {
         int a = color >>> 24;

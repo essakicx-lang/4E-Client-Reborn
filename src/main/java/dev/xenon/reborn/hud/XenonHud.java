@@ -54,7 +54,7 @@ public final class XenonHud {
                 infoBar(ctx, mc, hud);
                 UI.alpha = prev;
             }
-            if (ModuleManager.get(AdminList.class).isEnabled()) adminList(ctx, hud);
+            if (ModuleManager.get(AdminList.class).isEnabled()) { adminList(ctx, hud); staffWarning(ctx); }
             if (ModuleManager.get(ArrayListModule.class).isEnabled()) arrayList(ctx);
             if (ModuleManager.get(TargetHud.class).isEnabled()) targetHud(ctx, mc);
             UI.end(ctx);
@@ -188,6 +188,33 @@ public final class XenonHud {
     private static final java.util.Map<String, Float> STAFF_FADE = new java.util.HashMap<>();
     private static float staffH = -1;
 
+    /** Warn On Screen: a banner that drops in at the top when staff join or go into spectator. */
+    private static void staffWarning(DrawContext ctx) {
+        AdminList al = ModuleManager.get(AdminList.class);
+        AdminList.Change ch = al.latest();
+        if (!al.warnOnScreen.get() || ch == null || !ch.danger()) return;
+        long age = System.currentTimeMillis() - ch.time();
+        if (age > 4500) return;
+        float in = UI.easeOutBack(Math.min(1f, age / 350f)), out = Math.min(1f, (4500 - age) / 400f);
+        String title = "Staff " + (ch.what().equals("joined") ? "joined" : "in spectator");
+        String sub = ch.name() + "  \u00b7  " + ch.rank();
+        float tw = Math.max(UI.textWidth(title, 16, true), UI.textWidth(sub, 13, false));
+        int w = Math.round(tw + 86), h = 56, x = UI.width / 2 - w / 2;
+        int y = Math.round(-h + (h + 64) * in);
+        float prev = UI.alpha;
+        UI.alpha = prev * out;
+        int hot = 0xFFFF4D57;
+        UI.shadow(ctx, x, y + 6, w, h, 16, 22, 0x80000000);
+        UI.shadow(ctx, x, y, w, h, 16, 18, Theme.withAlpha(hot, Math.round(0x50 * (0.6f + 0.4f * (float) Math.sin(age / 160.0)))));
+        UI.outlineRound(ctx, x, y, w, h, 16, Theme.withAlpha(hot, 0x90), Theme.surface(0xF0));
+        UI.roundGradient(ctx, x, y, w, h, 16, Theme.withAlpha(hot, 0x22), 0x00000000);
+        UI.round(ctx, x + 12, y + 12, 32, 32, 10, Theme.withAlpha(hot, 0x30));
+        UI.icon(ctx, "staff", x + 18, y + 18, 20, 0xFFFF7A80);
+        UI.text(ctx, title, x + 56, y + 11, 16, 0xFFFFFFFF, true);
+        UI.text(ctx, sub, x + 56, y + 31, 13, 0xFFFF9AA0, false);
+        UI.alpha = prev;
+    }
+
     /** Staff card under the info bar: who is online first (with their head and rank), then the rest dimmed. */
     private static void adminList(DrawContext ctx, Hud hud) {
         AdminList al = ModuleManager.get(AdminList.class);
@@ -200,7 +227,10 @@ public final class XenonHud {
         int more = Math.max(0, rows.size() - 10);
         if (more > 0) rows = rows.subList(0, 10);
         int w = 236, x = 14, y = hud.isEnabled() ? 14 + H + 12 : 14, head = 40, rowH = 28;
-        float target = head + 6 + (rows.isEmpty() ? 30 : rows.size() * rowH + (more > 0 ? 20 : 0)) + 6;
+        long nowMs = System.currentTimeMillis();
+        AdminList.Change ch = al.latest();
+        boolean footer = ch != null && nowMs - ch.time() < 10 * 60_000;
+        float target = head + 6 + (rows.isEmpty() ? 30 : rows.size() * rowH + (more > 0 ? 20 : 0)) + 6 + (footer ? 26 : 0);
         staffH = staffH < 0 ? target : UI.smooth(staffH, target, 14f);
         int h = Math.round(staffH);
 
@@ -232,6 +262,13 @@ public final class XenonHud {
             fade = UI.smooth(fade, 1f, 9f);
             STAFF_FADE.put(key, fade);
             float prev = UI.alpha;
+            // someone who just joined, left or went into spectator pulses for a few seconds
+            long since = nowMs - al.changedAt(s.name());
+            if (since < 3000) {
+                float pulse = (float) (0.5 + 0.5 * Math.sin(since / 1000.0 * Math.PI * 3)) * (1 - since / 3000f);
+                UI.alpha = prev * fade;
+                UI.round(ctx, x + 6, ry + 1, w - 12, rowH - 2, 8, Theme.withAlpha(s.online() ? 0xFFFF4D57 : 0xFF8B8C94, Math.round(0x40 * pulse)));
+            }
             UI.alpha = prev * fade * (s.online() ? 1f : 0.62f);
             int fx = x + 14, fy = ry + 5, fs = 18;
             if (s.online()) {
@@ -254,7 +291,26 @@ public final class XenonHud {
             UI.alpha = prev;
             ry += rowH;
         }
-        if (more > 0 && ry + 20 <= y + h + 2) UI.textCentered(ctx, "+" + more + " more", x + 16, ry, 18, 11.5f, Theme.SUB, false);
+        if (more > 0 && ry + 20 <= y + h + 2) { UI.textCentered(ctx, "+" + more + " more", x + 16, ry, 18, 11.5f, Theme.SUB, false); ry += 20; }
+        if (footer && y + h - 26 >= ry - 2) { // the latest change, at the bottom of the card
+            int fy = y + h - 30;
+            UI.rect(ctx, x + 14, fy, w - 28, 1, 0x12FFFFFF);
+            UI.circle(ctx, x + 18, fy + 14, 3, ch.danger() ? 0xFFFF4D57 : 0xFF8B8C94);
+            long ago = (nowMs - ch.time()) / 1000;
+            String when = ago < 5 ? "just now" : ago < 60 ? ago + "s ago" : (ago / 60) + "m ago";
+            String what = switch (ch.what()) { case "went into spectator" -> "in spectator"; case "left spectator" -> "out of spectator"; default -> ch.what(); };
+            String tail = " " + what + "  \u00b7  " + when;
+            float room = w - 27 - 14;
+            if (UI.textWidth(ch.name(), 11.5f, true) + UI.textWidth(tail, 11.5f, false) > room) tail = " " + what; // drop the time first
+            String nm = ch.name();
+            float tw = UI.textWidth(tail, 11.5f, false);
+            if (UI.textWidth(nm, 11.5f, true) + tw > room) { // only shorten a name that really doesn't fit
+                while (nm.length() > 3 && UI.textWidth(nm + "...", 11.5f, true) + tw > room) nm = nm.substring(0, nm.length() - 1);
+                nm += "...";
+            }
+            float ex = UI.textCentered(ctx, nm, x + 27, fy + 2, 24, 11.5f, 0xFFE6E6EA, true);
+            UI.textCentered(ctx, tail, ex, fy + 2, 24, 11.5f, Theme.SUB, false);
+        }
         STAFF_FADE.keySet().retainAll(seen);
     }
 

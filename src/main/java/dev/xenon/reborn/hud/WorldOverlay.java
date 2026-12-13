@@ -45,6 +45,16 @@ public final class WorldOverlay {
 
     private static float shown(float a) { return dev.xenon.reborn.util.UI.easeOutCubic(a); }
 
+    /** Pushes a matrix that scales a vein about its centre (for the pop-in); pop it after drawing. */
+    private static void veinMatrix(MatrixStack ms, Vec3d cam, OreSim.Vein v, float scale) {
+        ms.push();
+        if (scale == 1f) return;
+        float cx = (float) (v.center().x - cam.x), cy = (float) (v.center().y - cam.y), cz = (float) (v.center().z - cam.z);
+        ms.translate(cx, cy, cz);
+        ms.scale(scale, scale, scale);
+        ms.translate(-cx, -cy, -cz);
+    }
+
     private static Box pop(Box b, float a) {
         return WorldRender.scaled(b, 0.82 + 0.18 * dev.xenon.reborn.util.UI.easeOutBack(a));
     }
@@ -180,7 +190,43 @@ public final class WorldOverlay {
             }
         }
 
-        if (boxes.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty()) return;
+        HiddenESP hx = ModuleManager.get(HiddenESP.class);
+        if (hx.isEnabled()) {
+            long life = hx.life();
+            Vec3d from = dev.xenon.reborn.util.Projection.tracerStart("Crosshair", td);
+            for (HiddenESP.Find f : hx.finds()) {
+                float k = f.fade(now, life);
+                if (k <= 0.01f) continue;
+                boolean onBlock = f.kind != HiddenESP.Kind.PLAYER && f.kind != HiddenESP.Kind.MOB;
+                float a = appear(f.pos.asLong() * 31 + 5 + f.kind.ordinal() * 7L, now);
+                Box box = onBlock ? new Box(f.pos).expand(0.004) : Box.of(f.point.add(0, 0.25, 0), 0.5, 0.5, 0.5);
+                box = pop(box, a);
+                float flash = Math.max(0, 1 - (now - f.last) / 700f); // fresh activity flares up for a moment
+                float kk = shown(a) * k;
+                boxes.add(new Outline(box, f.kind.color, Theme.withAlpha(f.kind.color, Math.round(0x2C + 0x50 * flash)), kk, true));
+                // footstep trails would be a fan of lines: only fresh ones get a tracer
+                if (hx.tracers.get() && (onBlock || now - f.last < 3000))
+                    lines.add(new Line(from, box.getCenter(), WorldRender.fade(Theme.withAlpha(f.kind.color, 0xB8), kk), 1.4f, true));
+            }
+        }
+
+        // OreSim: each vein is one lump, its outside faces filled and only its silhouette outlined
+        record VeinDraw(OreSim.Vein v, float scale, float k) {}
+        java.util.List<VeinDraw> veins = new java.util.ArrayList<>();
+        OreSim os = ModuleManager.get(OreSim.class);
+        if (os.isEnabled()) {
+            Vec3d from = dev.xenon.reborn.util.Projection.tracerStart("Crosshair", td);
+            int traced = 0;
+            for (OreSim.Vein v : os.veins()) { // nearest first
+                float a = appear(v.blocks()[0] * 31 + 6, now);
+                float k = shown(a) * distFade(cam, v.bounds());
+                veins.add(new VeinDraw(v, (float) (0.82 + 0.18 * dev.xenon.reborn.util.UI.easeOutBack(a)), k));
+                if (os.tracers.get() && traced++ < 16)
+                    lines.add(new Line(from, v.center(), WorldRender.fade(Theme.withAlpha(v.ore().color, 0xB0), k), 1.3f, true));
+            }
+        }
+
+        if (boxes.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty()) return;
         VertexConsumer fill = ctx.consumers().getBuffer(WorldRender.FILL_XRAY);
         if (!chams.isEmpty()) {
             int a = (int) (255 * pe.chamsAlpha.get());
@@ -202,6 +248,12 @@ public final class WorldOverlay {
             WorldRender.boxFill(ms, fill, cam, o.box, Theme.withAlpha(o.fillColor, Math.min(255, Math.round(base * 1.6f))),
                     Theme.withAlpha(o.fillColor, Math.round(base * 0.35f)));
         }
+        for (VeinDraw d : veins) {
+            int c = Theme.withAlpha(d.v.ore().color, Math.round(0x34 * d.k));
+            veinMatrix(ms, cam, d.v, d.scale);
+            for (int i = 0; i < d.v.blocks().length; i++) WorldRender.blockFaces(ms, fill, cam, d.v.blocks()[i], d.v.faces()[i], c);
+            ms.pop();
+        }
         if (!chunkQuads.isEmpty()) {
             VertexConsumer glow = ctx.consumers().getBuffer(WorldRender.GLOW_XRAY);
             for (int i = 0; i < chunkQuads.size(); i++) {
@@ -211,6 +263,18 @@ public final class WorldOverlay {
         }
         VertexConsumer vc = ctx.consumers().getBuffer(WorldRender.ESP_LINES);
         for (Outline o : boxes) if (o.color != 0) WorldRender.glowBox(ms, vc, cam, o.box, WorldRender.fade(o.color, o.k), o.flat ? 1.6f : 2f);
+        for (VeinDraw d : veins) { // same soft halo as the boxes: wide and faint, then the crisp line
+            int c = WorldRender.fade(d.v.ore().color, d.k), al = c >>> 24;
+            veinMatrix(ms, cam, d.v, d.scale);
+            for (int i = 0; i < d.v.blocks().length; i++) {
+                long p = d.v.blocks()[i]; int e = d.v.edges()[i];
+                if (e == 0) continue;
+                WorldRender.blockEdges(ms, vc, cam, p, e, Theme.withAlpha(c, al * 10 / 100), 1.6f * 4.2f);
+                WorldRender.blockEdges(ms, vc, cam, p, e, Theme.withAlpha(c, al * 22 / 100), 1.6f * 2.4f);
+                WorldRender.blockEdges(ms, vc, cam, p, e, c, 1.6f);
+            }
+            ms.pop();
+        }
         // tracers get a soft halo under the crisp line so they read on bright and dark ground alike
         for (Line l : lines) if (l.glow) WorldRender.line(ms, vc, cam, l.a, l.b, WorldRender.fade(l.color, 0.22f), l.width * 3.2f);
         for (Line l : lines) WorldRender.line(ms, vc, cam, l.a, l.b, l.color, l.width);

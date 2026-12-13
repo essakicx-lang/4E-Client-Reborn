@@ -38,10 +38,14 @@ public class XenonClient implements ClientModInitializer {
                 dev.xenon.reborn.hud.CrosshairRenderer::wrap);
         net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> guard("world rendering", () -> dev.xenon.reborn.hud.WorldOverlay.render(ctx)));
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        // ".admin ..." chat commands stay on this side: never sent to the server
+        // ".admin ..." and ".oresim ..." chat commands stay on this side: never sent to the server
         net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.ALLOW_CHAT.register(msg -> {
-            try { return !dev.xenon.reborn.module.modules.AdminList.command(msg); }
-            catch (Throwable t) { failed("staff list command", t); return !msg.trim().toLowerCase(java.util.Locale.ROOT).startsWith(".admin"); }
+            String low = msg.trim().toLowerCase(java.util.Locale.ROOT);
+            try { if (dev.xenon.reborn.module.modules.AdminList.command(msg)) return false; }
+            catch (Throwable t) { failed("staff list command", t); if (low.startsWith(".admin")) return false; }
+            try { if (dev.xenon.reborn.module.modules.OreSim.command(msg)) return false; }
+            catch (Throwable t) { failed("OreSim command", t); if (low.startsWith(".oresim")) return false; }
+            return true;
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> Config.save());
         LOGGER.info("4E Client Reborn {} loaded", VERSION);

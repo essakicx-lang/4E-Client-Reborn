@@ -285,8 +285,15 @@ public class PanelGuiScreen extends Screen {
             } else UI.round(ctx, x, cy, w, h, 12, base);
             float nx = x + 20 + 3 * hv;
             UI.text(ctx, m.getName(), nx, cy + 13, 16, 0xFFFFFFFF, true);
-            UI.text(ctx, m.getDescription(), nx, cy + 36, 12.5f, UI.lerpColor(Theme.SUB, 0xFFB9BBC3, hv), false);
             int tx = x + w - 20 - 30;
+            // long descriptions stop short of the settings dots instead of running under the switch
+            String desc = m.getDescription();
+            float room = tx - 44 - nx;
+            if (UI.textWidth(desc, 12.5f, false) > room) {
+                while (desc.length() > 4 && UI.textWidth(desc + "...", 12.5f, false) > room) desc = desc.substring(0, desc.length() - 1);
+                desc = desc.stripTrailing() + "...";
+            }
+            UI.text(ctx, desc, nx, cy + 36, 12.5f, UI.lerpColor(Theme.SUB, 0xFFB9BBC3, hv), false);
             UI.toggle(ctx, tx, cy + 23, a);
             if (!m.getSettings().isEmpty()) UI.icon(ctx, "dots", tx - 30, cy + 23, 16, open ? Theme.MID : Theme.SUB);
             if (m.getKey() >= 0) {
