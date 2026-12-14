@@ -45,6 +45,9 @@ public class PanelGuiScreen extends Screen {
     private long openedAt, closingAt = -1;
     private NumberSetting sliding;
     private int slideX, slideW;
+    private final Set<ColorSetting> openColors = new HashSet<>();
+    private final Map<ColorSetting, Float> colorAnim = new HashMap<>();
+    private static final int COLOR_OPEN = 130;
     private String hoverTip;
     /** A key that was just used for something else (binding, opening) must not also type its character. */
     private long skipCharsUntil;
@@ -141,11 +144,11 @@ public class PanelGuiScreen extends Screen {
         int iy = y + 86;
         UI.text(ctx, "MAIN", x + 24, iy, 11, 0xFF6A6C75, true);
         iy += 22;
-        for (Category c : Category.values()) { item(ctx, x, iy, c.display, c.icon, c.name(), mx, my); iy += 38; }
-        iy += 14;
+        for (Category c : Category.values()) { item(ctx, x, iy, c.display, c.icon, c.name(), mx, my); iy += 35; }
+        iy += 12;
         UI.text(ctx, "SYSTEM", x + 24, iy, 11, 0xFF6A6C75, true);
-        iy += 22;
-        item(ctx, x, iy, "Themes", "palette", THEMES, mx, my); iy += 38;
+        iy += 20;
+        item(ctx, x, iy, "Themes", "palette", THEMES, mx, my); iy += 35;
         item(ctx, x, iy, "Configs", "folder", CONFIGS, mx, my);
 
         // profile
@@ -181,13 +184,14 @@ public class PanelGuiScreen extends Screen {
     }
 
     private void item(DrawContext ctx, int x, int y, String label, String icon, String id, int mx, int my) {
-        boolean sel = page.equals(id), hov = UI.hovered(mx, my, x + 12, y, SIDE - 24, 32);
+        final int ih = 31;
+        boolean sel = page.equals(id), hov = UI.hovered(mx, my, x + 12, y, SIDE - 24, ih);
         if (sel) {
-            UI.roundGradient(ctx, x + 12, y, SIDE - 24, 32, 9, Theme.withAlpha(Theme.LIGHT, 0x2C), Theme.withAlpha(Theme.DEEP, 0x16));
-            UI.roundGradient(ctx, x + 12, y + 8, 3, 16, 1, Theme.LIGHT, Theme.DEEP);
-        } else if (hov) UI.round(ctx, x + 12, y, SIDE - 24, 32, 9, 0x0CFFFFFF);
-        UI.icon(ctx, icon, x + 26, y + 8, 16, sel ? Theme.MID : 0xFF9A9CA5);
-        UI.textCentered(ctx, label, x + 52, y, 32, 14.5f, sel ? 0xFFFFFFFF : 0xFFB9BBC3, sel);
+            UI.roundGradient(ctx, x + 12, y, SIDE - 24, ih, 9, Theme.withAlpha(Theme.LIGHT, 0x2C), Theme.withAlpha(Theme.DEEP, 0x16));
+            UI.roundGradient(ctx, x + 12, y + 8, 3, ih - 16, 1, Theme.LIGHT, Theme.DEEP);
+        } else if (hov) UI.round(ctx, x + 12, y, SIDE - 24, ih, 9, 0x0CFFFFFF);
+        UI.icon(ctx, icon, x + 26, y + 7, 16, sel ? Theme.MID : 0xFF9A9CA5);
+        UI.textCentered(ctx, label, x + 52, y, ih, 14.5f, sel ? 0xFFFFFFFF : 0xFFB9BBC3, sel);
         Category cat = categoryOf(id);
         if (cat != null) {
             int on = 0;
@@ -195,11 +199,11 @@ public class PanelGuiScreen extends Screen {
             if (on > 0) {
                 String cnt = String.valueOf(on);
                 int cw = (int) UI.textWidth(cnt, 11, true) + 12;
-                UI.round(ctx, x + SIDE - 24 - cw, y + 8, cw, 16, 5, Theme.withAlpha(Theme.MID, 0x30));
-                UI.textCentered(ctx, cnt, x + SIDE - 18 - cw, y + 8, 16, 11, Theme.MID, true);
+                UI.round(ctx, x + SIDE - 24 - cw, y + 7, cw, 16, 5, Theme.withAlpha(Theme.MID, 0x30));
+                UI.textCentered(ctx, cnt, x + SIDE - 18 - cw, y + 7, 16, 11, Theme.MID, true);
             }
         }
-        hit(x + 12, y, SIDE - 24, 32, () -> { if (!page.equals(id)) { page = id; scroll = scrollTarget = 0; } });
+        hit(x + 12, y, SIDE - 24, ih, () -> { if (!page.equals(id)) { page = id; scroll = scrollTarget = 0; } });
     }
 
     private static Category categoryOf(String id) {
@@ -324,9 +328,18 @@ public class PanelGuiScreen extends Screen {
         return cy;
     }
 
-    private static int settingsHeight(Module m) {
+    /** Called once a frame for each module: also moves the colour pickers' open animation along. */
+    private int settingsHeight(Module m) {
         int h = 8;
-        for (Setting<?> s : m.getSettings()) h += s instanceof NumberSetting ? 42 : 32;
+        for (Setting<?> s : m.getSettings()) {
+            if (s instanceof ColorSetting c) {
+                float target = openColors.contains(c) ? 1f : 0f;
+                float a = UI.smooth(colorAnim.getOrDefault(c, target), target, 16f);
+                if (Math.abs(a - target) < 0.002f) a = target;
+                colorAnim.put(c, a);
+                h += 32 + Math.round(COLOR_OPEN * UI.easeOutCubic(a));
+            } else h += s instanceof NumberSetting ? 42 : 32;
+        }
         return h + 32 + 10;
     }
 
@@ -352,6 +365,26 @@ public class PanelGuiScreen extends Screen {
                 int sx = x;
                 hit(x - 6, cy, w + 12, 42, 0, () -> { sliding = n; slideX = sx; slideW = w; });
                 cy += 42;
+            } else if (s instanceof ColorSetting c) {
+                boolean open = openColors.contains(c);
+                UI.textCentered(ctx, s.getName(), x, cy, 32, 14, Theme.LABEL, false);
+                int sw = 28;
+                UI.round(ctx, x + w - sw - 1, cy + 6, sw + 2, 20, 7, open ? Theme.withAlpha(Theme.MID, 0xC0) : 0x38FFFFFF);
+                UI.round(ctx, x + w - sw, cy + 7, sw, 18, 6, c.get());
+                String hx = c.hex();
+                UI.textCentered(ctx, hx, x + w - sw - 10 - UI.textWidth(hx, 12, false), cy, 32, 12, Theme.SUB, false);
+                hit(x, cy, w, 32, 0, () -> { if (!openColors.remove(c)) openColors.add(c); });
+                hit(x, cy, w, 32, 1, c::reset);
+                cy += 32;
+                int oh = Math.round(COLOR_OPEN * UI.easeOutCubic(colorAnim.getOrDefault(c, 0f)));
+                if (oh > 0) {
+                    ctx.enableScissor(x - 6, cy, x + w + 6, cy + oh);
+                    int before = hits.size();
+                    colorPicker(ctx, c, x, cy, w);
+                    ctx.disableScissor();
+                    for (int i = hits.size() - 1; i >= before; i--) if (hits.get(i).y >= cy + oh - 4) hits.remove(i);
+                    cy += oh;
+                }
             } else if (s instanceof ModeSetting md) {
                 UI.textCentered(ctx, s.getName(), x, cy, 32, 14, Theme.LABEL, false);
                 String v = md.get();
@@ -370,6 +403,52 @@ public class PanelGuiScreen extends Screen {
         UI.textCentered(ctx, key, x + w - kw + 8, cy + 6, 20, 12, binding == m ? Theme.MID : Theme.LABEL, true);
         hit(x, cy, w, 32, 0, () -> binding = m);
         hit(x, cy, w, 32, 1, () -> m.setKey(-1));
+    }
+
+    /** Quick picks (the setting's own default first), then hue, saturation and brightness sliders. */
+    private void colorPicker(DrawContext ctx, ColorSetting c, int x, int y, int w) {
+        int sy = y + 6, px = x;
+        int[] picks = new int[ColorSetting.PRESETS.length + 1];
+        picks[0] = c.defaultValue;
+        System.arraycopy(ColorSetting.PRESETS, 0, picks, 1, ColorSetting.PRESETS.length);
+        for (int i = 0; i < picks.length; i++) {
+            int col = picks[i];
+            boolean sel = (c.get() & 0xFFFFFF) == (col & 0xFFFFFF);
+            if (sel) UI.round(ctx, px - 3, sy - 3, 28, 28, 9, 0xFFF2F2F2);
+            UI.round(ctx, px, sy, 22, 22, 7, col);
+            if (i == 0) { // "default": a little dot, and a gap before the presets
+                UI.circle(ctx, px + 11, sy + 11, 3, Theme.lerp(col, (col & 0xFFFFFF) > 0x808080 ? 0xFF000000 : 0xFFFFFFFF, 0.6f));
+                px += 10;
+            }
+            hit(px - (i == 0 ? 10 : 0), sy, 22, 22, 0, () -> c.set(col));
+            px += 32;
+        }
+        sy += 36;
+        double h = c.hue.get(), sat = c.saturation.get() / 100, bri = c.brightness.get() / 100;
+        colorSlider(ctx, c.hue, x, sy, w, f -> ColorSetting.hueColor(360 * f), c.get());
+        colorSlider(ctx, c.saturation, x, sy + 30, w, f -> ColorSetting.hsb(h, f, Math.max(0.35, bri)), c.get());
+        colorSlider(ctx, c.brightness, x, sy + 60, w, f -> ColorSetting.hsb(h, sat, f), c.get());
+    }
+
+    private void colorSlider(DrawContext ctx, ColorSetting.Channel ch, int x, int y, int w, java.util.function.DoubleFunction<Integer> at, int now) {
+        UI.textCentered(ctx, ch.getName(), x, y, 26, 12.5f, Theme.SUB, false);
+        String v = ch.display();
+        UI.textCentered(ctx, v, x + w - UI.textWidth(v, 12.5f, true), y, 26, 12.5f, Theme.LABEL, true);
+        int tx = x + 92, tw = w - 92 - 46, th = 8, ty = y + 9, r = th / 2;
+        // rounded ends in the end colours, the middle in short steps
+        UI.round(ctx, tx, ty, r * 2 + 2, th, r, at.apply(0));
+        UI.round(ctx, tx + tw - r * 2 - 2, ty, r * 2 + 2, th, r, at.apply(1));
+        int steps = 40;
+        for (int i = 0; i < steps; i++) {
+            int a0 = tx + r + (tw - 2 * r) * i / steps, a1 = tx + r + (tw - 2 * r) * (i + 1) / steps;
+            UI.rect(ctx, a0, ty, Math.max(1, a1 - a0), th, at.apply((i + 0.5) / steps));
+        }
+        float pct = (float) ((ch.get() - ch.getMin()) / (ch.getMax() - ch.getMin()));
+        int kx = tx + Math.round(tw * pct);
+        UI.shadow(ctx, kx - 8, ty - 4, 16, 16, 8, 8, 0x60000000);
+        UI.circle(ctx, kx, ty + r, 8, 0xFFF2F2F2);
+        UI.circle(ctx, kx, ty + r, 5, now);
+        hit(x, y, w, 26, 0, () -> { sliding = ch; slideX = tx; slideW = tw; });
     }
 
     private void slide(int mx) {

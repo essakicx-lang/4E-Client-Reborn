@@ -28,6 +28,9 @@ public class Panel {
     private final Map<Module, Float> expandAnim = new HashMap<>();
     private final Map<Module, Float> hoverAnim = new HashMap<>();
     private NumberSetting sliding;
+    private final Set<ColorSetting> openColors = new HashSet<>();
+    /** A colour picker under its row: quick picks, then hue, saturation and brightness. */
+    private static final int PICK_SW = 15, PICK_STEP = 19, PICK_ROW = 26, PICK = PICK_ROW * 4 + 6;
     private float scroll, scrollTarget;
     private int slideX, slideW;
 
@@ -43,9 +46,14 @@ public class Panel {
         return out;
     }
 
+    private int rowHeight(Setting<?> s) {
+        if (s instanceof ColorSetting c) return SET + (openColors.contains(c) ? PICK : 0);
+        return s instanceof NumberSetting ? SLIDER : SET;
+    }
+
     private int settingsHeight(Module m) {
         int h = 6;
-        for (Setting<?> s : m.getSettings()) h += s instanceof NumberSetting ? SLIDER : SET;
+        for (Setting<?> s : m.getSettings()) h += rowHeight(s);
         return h + SET + 4; // + keybind row
     }
 
@@ -199,8 +207,54 @@ public class Panel {
             String v = md.get();
             UI.textCentered(ctx, v, right - UI.textWidth(v, 14, true), cy, SET, 14, Theme.MID, true);
             return cy + SET;
+        } else if (s instanceof ColorSetting c) {
+            boolean open = openColors.contains(c);
+            UI.textCentered(ctx, s.getName(), lx, cy, SET, 14.5f, Theme.LABEL, false);
+            UI.round(ctx, right - 27, cy + 5, 27, SET - 10, 6, open ? Theme.withAlpha(Theme.MID, 0xC0) : 0x38FFFFFF);
+            UI.round(ctx, right - 26, cy + 6, 25, SET - 12, 5, c.get());
+            if (!open) return cy + SET;
+            int sy = cy + SET + 2, px = lx;
+            int[] picks = picks(c);
+            for (int i = 0; i < picks.length; i++) {
+                int col = picks[i];
+                if ((c.get() & 0xFFFFFF) == (col & 0xFFFFFF)) UI.round(ctx, px - 2, sy - 2, PICK_SW + 4, PICK_SW + 4, 6, 0xFFF2F2F2);
+                UI.round(ctx, px, sy, PICK_SW, PICK_SW, 5, col);
+                px += PICK_STEP + (i == 0 ? 6 : 0);
+            }
+            double h = c.hue.get(), sat = c.saturation.get() / 100, bri = c.brightness.get() / 100;
+            pickSlider(ctx, "H", c.hue, lx, right, sy + PICK_ROW, f -> ColorSetting.hueColor(360 * f), c.get());
+            pickSlider(ctx, "S", c.saturation, lx, right, sy + PICK_ROW * 2, f -> ColorSetting.hsb(h, f, Math.max(0.35, bri)), c.get());
+            pickSlider(ctx, "B", c.brightness, lx, right, sy + PICK_ROW * 3, f -> ColorSetting.hsb(h, sat, f), c.get());
+            return cy + SET + PICK;
         }
         return cy;
+    }
+
+    private static int[] picks(ColorSetting c) {
+        int[] picks = new int[ColorSetting.PRESETS.length + 1];
+        picks[0] = c.defaultValue;
+        System.arraycopy(ColorSetting.PRESETS, 0, picks, 1, ColorSetting.PRESETS.length);
+        return picks;
+    }
+
+    private static int trackX(int lx) { return lx + 18; }
+    private static int trackW(int lx, int right) { return right - 34 - trackX(lx); }
+
+    private void pickSlider(DrawContext ctx, String label, ColorSetting.Channel ch, int lx, int right, int y, java.util.function.DoubleFunction<Integer> at, int now) {
+        UI.textCentered(ctx, label, lx, y, PICK_ROW, 12.5f, Theme.SUB, true);
+        String v = ch.display();
+        UI.textCentered(ctx, v, right - UI.textWidth(v, 12, false), y, PICK_ROW, 12, Theme.LABEL, false);
+        int tx = trackX(lx), tw = trackW(lx, right), th = 6, ty = y + (PICK_ROW - th) / 2, r = th / 2;
+        UI.round(ctx, tx, ty, r * 2 + 2, th, r, at.apply(0));
+        UI.round(ctx, tx + tw - r * 2 - 2, ty, r * 2 + 2, th, r, at.apply(1));
+        int steps = 28;
+        for (int i = 0; i < steps; i++) {
+            int a0 = tx + r + (tw - 2 * r) * i / steps, a1 = tx + r + (tw - 2 * r) * (i + 1) / steps;
+            UI.rect(ctx, a0, ty, Math.max(1, a1 - a0), th, at.apply((i + 0.5) / steps));
+        }
+        int kx = tx + Math.round(tw * (float) ((ch.get() - ch.getMin()) / (ch.getMax() - ch.getMin())));
+        UI.circle(ctx, kx, ty + r, 6, 0xFFF2F2F2);
+        UI.circle(ctx, kx, ty + r, 3, now);
     }
 
     static String keyName(int key) {
@@ -239,8 +293,9 @@ public class Panel {
             if (my >= cy && my < end && expanded.contains(m)) {
                 int sy = cy + 4;
                 for (Setting<?> s : m.getSettings()) {
-                    int sh = s instanceof NumberSetting ? SLIDER : SET;
+                    int sh = rowHeight(s);
                     if (my >= sy && my < sy + sh) {
+                        if (s instanceof ColorSetting c) { colorClick(c, mx, my, sy, button); return true; }
                         if (s instanceof BooleanSetting b) b.toggle();
                         else if (s instanceof ModeSetting md) md.cycle(button == 0);
                         else if (s instanceof NumberSetting n && button == 0) {
@@ -258,6 +313,29 @@ public class Panel {
             cy = end;
         }
         return true;
+    }
+
+    /** A click on a colour row ({@code sy} is its top): open or close it, reset it, or use the picker under it. */
+    private void colorClick(ColorSetting c, int mx, int my, int sy, int button) {
+        if (my < sy + SET) {
+            if (button == 1) c.reset();
+            else if (button == 0 && !openColors.remove(c)) openColors.add(c);
+            return;
+        }
+        if (button != 0) return;
+        int lx = x + PAD + 26, right = x + W - PAD - 12, top = sy + SET + 2;
+        if (my < top + PICK_ROW) {
+            int px = lx;
+            int[] picks = picks(c);
+            for (int i = 0; i < picks.length; i++) {
+                if (mx >= px - 2 && mx < px + PICK_SW + 2) { c.set(picks[i]); return; }
+                px += PICK_STEP + (i == 0 ? 6 : 0);
+            }
+            return;
+        }
+        int row = (my - top - PICK_ROW) / PICK_ROW;
+        ColorSetting.Channel ch = row <= 0 ? c.hue : row == 1 ? c.saturation : c.brightness;
+        sliding = ch; slideX = trackX(lx); slideW = trackW(lx, right); slide(mx);
     }
 
     public void mouseReleased() { dragging = false; sliding = null; }

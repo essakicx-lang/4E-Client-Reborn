@@ -93,7 +93,10 @@ public class ClickGuiScreen extends Screen {
         int mx = dx(mouseX), my = dx(mouseY);
         hoverDescription = null;
 
-        if (!positioned) { defaultLayout(); positioned = true; }
+        // first open, or several new categories since the layout was saved: lay everything out afresh
+        int unplaced = 0;
+        for (Panel p : panels) if (!p.placed) unplaced++;
+        if (!positioned || unplaced > 1) { defaultLayout(); positioned = true; }
         for (Panel p : panels) if (!p.placed) place(p); // e.g. a category added since the layout was saved
         for (Panel p : panels) p.clamp();               // the window may have shrunk since last time
 
@@ -137,17 +140,24 @@ public class ClickGuiScreen extends Screen {
     private float tipAnim;
     private String lastTip;
 
-    /** First-run layout: one centred row, with the gaps tightened, or a second row, if the window is too narrow. */
+    /** First-run layout: one centred row, with the gaps tightened. Panels that don't fit go under the shortest column. */
     private void defaultLayout() {
         int n = panels.size(), gap = 24, avail = UI.width - 20;
         if (n * Panel.W + (n - 1) * gap > avail) gap = Math.max(8, (avail - n * Panel.W) / Math.max(1, n - 1));
-        int perRow = Math.max(1, Math.min(n, (avail + gap) / (Panel.W + gap)));
+        int cols = Math.max(1, Math.min(n, (avail + gap) / (Panel.W + gap)));
+        int rowW = cols * Panel.W + (cols - 1) * gap, left = (UI.width - rowW) / 2;
+        int[] bottom = new int[cols];
+        java.util.Arrays.fill(bottom, 124);
         for (int i = 0; i < n; i++) {
             Panel p = panels.get(i);
-            int row = i / perRow, col = i % perRow, inRow = Math.min(perRow, n - row * perRow);
-            int rowW = inRow * Panel.W + (inRow - 1) * gap;
-            p.x = (UI.width - rowW) / 2 + col * (Panel.W + gap);
-            p.y = 124 + row * (Panel.HEADER + 16 + 9 * Panel.ROW);
+            int col = i;
+            if (i >= cols) { // the next panel goes wherever the columns end highest
+                col = 0;
+                for (int c = 1; c < cols; c++) if (bottom[c] < bottom[col]) col = c;
+            }
+            p.x = left + col * (Panel.W + gap);
+            p.y = bottom[col];
+            bottom[col] = p.y + p.height("") + 16;
             p.placed = true;
         }
     }
@@ -280,6 +290,7 @@ public class ClickGuiScreen extends Screen {
         JsonObject o = new JsonObject();
         if (!positioned) return o;
         for (Panel p : panels) {
+            if (!p.placed) continue; // never laid out yet (the menu wasn't opened since it was added): place it on open
             JsonObject j = new JsonObject();
             j.addProperty("x", p.x); j.addProperty("y", p.y); j.addProperty("open", p.open);
             o.add(p.category.name(), j);

@@ -119,6 +119,8 @@ public final class WorldOverlay {
             Line(Vec3d a, Vec3d b, int color, float width) { this(a, b, color, width, false); }
         }
         java.util.List<Outline> boxes = new java.util.ArrayList<>();
+        record Solid(Box box, int color, boolean shaded) {}
+        java.util.List<Solid> solids = new java.util.ArrayList<>(); // StorageESP: filled boxes, no outline
         java.util.List<Line> lines = new java.util.ArrayList<>();
         java.util.List<Vec3d[]> chunkQuads = new java.util.ArrayList<>();
         java.util.List<Integer> chunkCols = new java.util.ArrayList<>();
@@ -159,7 +161,7 @@ public final class WorldOverlay {
                     float a = appear(be.getPos().asLong() * 31 + 1, now);
                     Box box = pop(real.expand(0.002), a);
                     float k = shown(a) * distFade(cam, box);
-                    boxes.add(new Outline(box, se.outline.get() ? c : 0, Theme.withAlpha(c, fillA), k, true));
+                    solids.add(new Solid(box, Theme.withAlpha(c, Math.round(fillA * k)), se.shaded.get()));
                     if (se.tracers.get()) lines.add(new Line(from, box.getCenter(), WorldRender.fade(Theme.withAlpha(c, 0xC8), k), 1.5f, true));
                 }
             }
@@ -265,7 +267,8 @@ public final class WorldOverlay {
             }
         }
 
-        if (boxes.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty()) return;
+        boolean crumbs = ModuleManager.get(Breadcrumbs.class).isEnabled() && ModuleManager.get(Breadcrumbs.class).throughWalls.get();
+        if (boxes.isEmpty() && solids.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty() && !crumbs) return;
         if (!ghosts.isEmpty()) renderGhosts(ctx, ms, cam, ghosts);
         VertexConsumer fill = ctx.consumers().getBuffer(WorldRender.FILL_XRAY);
         if (!chams.isEmpty()) {
@@ -280,6 +283,10 @@ public final class WorldOverlay {
                     WorldRender.quad(ms, fill, cam, b[f[0]], cs[0], b[f[1]], cs[1], b[f[2]], cs[2], b[f[3]], cs[3]);
                 }
             }
+        }
+        for (Solid o : solids) {
+            if (o.shaded) WorldRender.solidBox(ms, fill, cam, o.box, o.color);
+            else WorldRender.boxFill(ms, fill, cam, o.box, o.color);
         }
         // fills are stronger at the base and fade towards the lid
         for (Outline o : boxes) if (o.fillColor != 0) {
@@ -315,6 +322,7 @@ public final class WorldOverlay {
             }
             ms.pop();
         }
+        if (ModuleManager.get(Breadcrumbs.class).throughWalls.get()) Effects.renderBreadcrumbs(ms, vc, cam);
         // tracers get a soft halo under the crisp line so they read on bright and dark ground alike
         for (Line l : lines) if (l.glow) WorldRender.line(ms, vc, cam, l.a, l.b, WorldRender.fade(l.color, 0.22f), l.width * 3.2f);
         for (Line l : lines) WorldRender.line(ms, vc, cam, l.a, l.b, l.color, l.width);

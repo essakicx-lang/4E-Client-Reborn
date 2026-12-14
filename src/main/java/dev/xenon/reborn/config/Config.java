@@ -90,6 +90,7 @@ public final class Config {
                     if (set instanceof BooleanSetting b) s.addProperty(set.getName(), b.get());
                     else if (set instanceof NumberSetting n) s.addProperty(set.getName(), n.get());
                     else if (set instanceof ModeSetting md) s.addProperty(set.getName(), md.get());
+                    else if (set instanceof ColorSetting cs) s.addProperty(set.getName(), cs.hex());
                 }
                 o.add("settings", s);
                 mods.add(m.getName(), o);
@@ -148,6 +149,7 @@ public final class Config {
                             if (set instanceof BooleanSetting b) b.set(v.getAsBoolean());
                             else if (set instanceof NumberSetting n) n.set(v.getAsDouble());
                             else if (set instanceof ModeSetting md) md.set(v.getAsString());
+                            else if (set instanceof ColorSetting cs) { Integer c = ColorSetting.parse(v.getAsString()); if (c != null) cs.set(c); }
                         } catch (Exception bad) {
                             XenonClient.LOGGER.warn("Skipped bad value for {} > {}", m.getName(), set.getName());
                         }

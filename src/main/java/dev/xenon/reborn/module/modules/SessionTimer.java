@@ -5,7 +5,7 @@ import dev.xenon.reborn.module.Module;
 
 public class SessionTimer extends Module {
     private long start = System.currentTimeMillis();
-    public SessionTimer() { super("SessionTimer", "Shows how long you have been playing this session.", Category.DONUT); }
+    public SessionTimer() { super("SessionTimer", "Shows how long you have been playing this session.", Category.HUD); }
     @Override public void onEnable() { start = System.currentTimeMillis(); }
     public String elapsed() {
         long s = (System.currentTimeMillis() - start) / 1000;

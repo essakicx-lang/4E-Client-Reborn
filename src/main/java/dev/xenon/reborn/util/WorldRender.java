@@ -125,6 +125,29 @@ public final class WorldRender {
         quad(ms, vc, cam, D, c, a, c, e, c, h, c);
     }
 
+    /**
+     * A box lit like a block: only the faces turned towards the camera (all of them from inside), the top brightest,
+     * north and south a little darker, east and west darker again. Through walls it reads as a solid block.
+     */
+    public static void solidBox(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box b, int c) {
+        boolean in = b.contains(cam);
+        int top = c, ns = shade(c, 0.82f), ew = shade(c, 0.66f), bottom = shade(c, 0.5f);
+        Vec3d a = new Vec3d(b.minX, b.minY, b.minZ), B = new Vec3d(b.maxX, b.minY, b.minZ), C = new Vec3d(b.maxX, b.minY, b.maxZ), D = new Vec3d(b.minX, b.minY, b.maxZ);
+        Vec3d e = new Vec3d(b.minX, b.maxY, b.minZ), f = new Vec3d(b.maxX, b.maxY, b.minZ), g = new Vec3d(b.maxX, b.maxY, b.maxZ), h = new Vec3d(b.minX, b.maxY, b.maxZ);
+        if (in || cam.y < b.minY) quad(ms, vc, cam, a, bottom, B, bottom, C, bottom, D, bottom);
+        if (in || cam.y > b.maxY) quad(ms, vc, cam, e, top, f, top, g, top, h, top);
+        if (in || cam.z < b.minZ) quad(ms, vc, cam, a, ns, B, ns, f, ns, e, ns);
+        if (in || cam.x > b.maxX) quad(ms, vc, cam, B, ew, C, ew, g, ew, f, ew);
+        if (in || cam.z > b.maxZ) quad(ms, vc, cam, C, ns, D, ns, h, ns, g, ns);
+        if (in || cam.x < b.minX) quad(ms, vc, cam, D, ew, a, ew, e, ew, h, ew);
+    }
+
+    /** Darkens the colour, keeping its alpha. */
+    public static int shade(int c, float k) {
+        int r = Math.round((c >> 16 & 0xFF) * k), g = Math.round((c >> 8 & 0xFF) * k), b = Math.round((c & 0xFF) * k);
+        return c & 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
     /** All six faces of a box, shaded from {@code bottom} at the base to {@code top} at the lid. */
     public static void boxFill(MatrixStack ms, VertexConsumer vc, Vec3d cam, Box b, int bottom, int top) {
         Vec3d a = new Vec3d(b.minX, b.minY, b.minZ), B = new Vec3d(b.maxX, b.minY, b.minZ), C = new Vec3d(b.maxX, b.minY, b.maxZ), D = new Vec3d(b.minX, b.minY, b.maxZ);

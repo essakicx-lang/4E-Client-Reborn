@@ -13,7 +13,7 @@ public class Notifications extends Module {
     public record Toast(Module module, boolean enabled, long time, String text) {}
     public final List<Toast> toasts = new ArrayList<>();
 
-    public Notifications() { super("Notifications", "Pops up a toast when you toggle a module with its key.", Category.XENON_PLUS); }
+    public Notifications() { super("Notifications", "Pops up a toast when you toggle a module with its key.", Category.HUD); }
 
     /** A toast with custom text under the module's name (used for alerts like ChunkFinder). */
     public void alert(Module m, String text) {

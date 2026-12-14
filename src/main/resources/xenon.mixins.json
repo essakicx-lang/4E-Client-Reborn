@@ -19,7 +19,8 @@
     "CloudRendererMixin",
     "HeldItemRendererMixin",
     "ClientPlayNetworkHandlerMixin",
-    "HeightRangeAccessor"
+    "HeightRangeAccessor",
+    "WorldMixin"
   ],
   "injectors": {
     "defaultRequire": 1

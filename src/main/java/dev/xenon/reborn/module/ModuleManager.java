@@ -17,7 +17,6 @@ public final class ModuleManager {
         MODULES.add(new AutoTotem());
         MODULES.add(new TriggerBot());
         MODULES.add(new ShieldBreaker());
-        MODULES.add(new TargetHud());
         MODULES.add(new PopCounter());
         MODULES.add(new AutoDoubleHand());
         // Utilities
@@ -31,7 +30,7 @@ public final class ModuleManager {
         MODULES.add(new Freecam());
         MODULES.add(new AutoRespawn());
         MODULES.add(new HoleESP());
-        // Render
+        // Render: seeing things through walls
         MODULES.add(new PlayerESP());
         MODULES.add(new ItemESP());
         MODULES.add(new StorageESP());
@@ -39,37 +38,48 @@ public final class ModuleManager {
         MODULES.add(new Xray());
         MODULES.add(new StashFinder());
         MODULES.add(new HiddenESP());
+        MODULES.add(new Zoom());
+        MODULES.add(new NoRender());
+        // Visuals: effects and looks
         MODULES.add(new Shockwave());
         MODULES.add(new JumpCircles());
+        MODULES.add(new Trails());
         MODULES.add(new TargetESP());
         MODULES.add(new HitParticles());
         MODULES.add(new KillEffects());
-        MODULES.add(new Fireflies());
         MODULES.add(new DamageNumbers());
-        MODULES.add(new Halo());
-        MODULES.add(new Fog());
-        MODULES.add(new BlockOverlay());
         MODULES.add(new Hitmarker());
-        MODULES.add(new Ambience());
-        MODULES.add(new Fullbright());
-        MODULES.add(new Zoom());
-        MODULES.add(new NoRender());
+        MODULES.add(new Halo());
+        MODULES.add(new Fireflies());
+        MODULES.add(new BlockOverlay());
         MODULES.add(new Crosshair());
-        MODULES.add(new ArrayListModule());
         MODULES.add(new ViewModel());
+        // World: sky, light, weather and your path
+        MODULES.add(new TimeChanger());
+        MODULES.add(new Weather());
+        MODULES.add(new Fullbright());
+        MODULES.add(new Fog());
+        MODULES.add(new Ambience());
+        MODULES.add(new Breadcrumbs());
+        // HUD
+        MODULES.add(new Hud());
+        MODULES.add(new ArrayListModule());
+        MODULES.add(new TargetHud());
+        MODULES.add(new Keystrokes());
+        MODULES.add(new PotionHud());
+        MODULES.add(new Speedometer());
+        MODULES.add(new SessionTimer());
+        MODULES.add(new Notifications());
         // Basefinding
         MODULES.add(new ChunkFinder());
         MODULES.add(new CaveAnalyzer());
         MODULES.add(new OreSim());
         // Donut
-        MODULES.add(new SessionTimer());
         MODULES.add(new StreamerMode());
         MODULES.add(new AntiAFK());
         MODULES.add(new AdminList());
-        // Xenon+
-        MODULES.add(new Hud());
+        // 4E+
         MODULES.add(new ClickGui());
-        MODULES.add(new Notifications());
         MODULES.add(new DiscordRPC());
     }
 

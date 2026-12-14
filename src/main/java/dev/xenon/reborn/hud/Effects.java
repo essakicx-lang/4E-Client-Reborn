@@ -51,7 +51,6 @@ public final class Effects {
     private record Kill(Vec3d pos, double height, long time) {}
     private static final List<Kill> KILLS = new ArrayList<>();
     public static long lastKillTime;
-    private static int airTicks;
 
     private static final List<Wave> WAVES = new ArrayList<>();
     private static Entity lastTarget;
@@ -115,10 +114,6 @@ public final class Effects {
         boolean jumped = wasOnGround && !onGround && mc.player.getVelocity().y > 0.1;
         if (jumped && jc.isEnabled())
             WAVES.add(new Wave(groundUnder(mc.player), System.currentTimeMillis(), 1100, jc.radius.get().floatValue(), true));
-        // a smaller, quicker ring where you land after a proper jump or fall
-        if (!wasOnGround && onGround && airTicks > 6 && jc.isEnabled() && !mc.player.isTouchingWater())
-            WAVES.add(new Wave(groundUnder(mc.player), System.currentTimeMillis(), 650, jc.radius.get().floatValue() * 0.65f, true));
-        airTicks = onGround ? 0 : airTicks + 1;
         Shockwave sw = ModuleManager.get(Shockwave.class);
         if (jumped && sw.isEnabled() && sw.onJump.get()) spawnBlockWave(mc, mc.player.getEntityPos(), sw, 1f);
         wasOnGround = onGround;
@@ -164,13 +159,14 @@ public final class Effects {
     }
 
     /**
-     * Corners of every exposed face of a block, pushed out a hair so they don't z-fight. {@code lift} stretches the
-     * top up (the ripple); {@code rise} moves the whole highlight up (Lift Blocks), which bares all four sides.
+     * Corners of the faces to light on a block, pushed out a hair so they don't z-fight. Normally that is just the
+     * top, lying flat on the surface; with Lift Blocks ({@code rise} above 0) the tile floats up and bares its sides.
      */
-    private static List<Vec3d[]> faces(Surface b, double lift, double rise) {
+    private static List<Vec3d[]> faces(Surface b, double rise) {
         double e = 0.004;
-        int fl = rise > 0.003 ? b.faces | F_N | F_S | F_W | F_E : b.faces;
-        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y + rise, y1 = b.y + b.top + e + lift + rise;
+        boolean lifted = rise > 0.003;
+        int fl = lifted ? F_UP | F_N | F_S | F_W | F_E : F_UP;
+        double x0 = b.x - e, x1 = b.x + 1 + e, z0 = b.z - e, z1 = b.z + 1 + e, y0 = b.y + rise, y1 = b.y + b.top + e + rise;
         List<Vec3d[]> f = new ArrayList<>(5);
         if ((fl & F_UP) != 0) f.add(new Vec3d[]{new Vec3d(x0, y1, z0), new Vec3d(x1, y1, z0), new Vec3d(x1, y1, z1), new Vec3d(x0, y1, z1)});
         if ((fl & F_N) != 0) f.add(new Vec3d[]{new Vec3d(x0, y0, z0), new Vec3d(x1, y0, z0), new Vec3d(x1, y1, z0), new Vec3d(x0, y1, z0)});
@@ -259,7 +255,7 @@ public final class Effects {
                 float kk = Math.max(k, rise > 0.003 ? 0.6f * (float) (1 - t) : 0);
                 // risen tiles keep more of the theme colour so a whole ring of them doesn't wash out to white
                 int c = glow(Theme.lerp(base, 0xFFFFFFFF, h * (rise > 0.003 ? 0.2f : 0.5f)), kk * (0.2f + 0.1f * h + (rise > 0.003 ? 0.14f : 0)));
-                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift(fr, b, t), rise)) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
+                for (Vec3d[] f : faces(b, rise)) WorldRender.quad(ms, vc, cam, f[0], c, f[1], c, f[2], c, f[3], c);
             }
         }
     }
@@ -285,12 +281,12 @@ public final class Effects {
                 float k = Math.max(intensity(w, b, t), rise > 0.003 ? 0.6f * (float) (1 - t) : 0);
                 if (k <= 0.01f) continue;
                 float h = heat(fr, b);
-                double lift = rise > 0.003 ? rise : lift(fr, b, t);
+                double lift = rise > 0.003 ? rise : 0;
                 int c = Theme.lerp(Theme.lerp(Theme.LIGHT, Theme.DEEP, (float) Math.min(1, b.dist / w.radius)), 0xFFFFFFFF, h * (rise > 0.003 ? 0.25f : 0.55f));
                 int rim = glow(c, k * 0.55f + h * 0.2f);
                 if (h > 0.85f && Math.random() < 0.03) // embers kicked up by the front
                     Sparks.ember(new Vec3d(b.x + Math.random(), b.y + b.top + lift + 0.05, b.z + Math.random()), Theme.lerp(Theme.LIGHT, 0xFFFFFFFF, 0.3f));
-                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift, rise)) { // glowing rim: bright at the edges, fading toward the face centre
+                for (Vec3d[] f : faces(b, rise)) { // glowing rim: bright at the edges, fading toward the face centre
                     Vec3d mid = f[0].add(f[1]).add(f[2]).add(f[3]).multiply(0.25);
                     Vec3d[] in = new Vec3d[4];
                     for (int q = 0; q < 4; q++) in[q] = f[q].lerp(mid, 0.3);
@@ -403,6 +399,55 @@ public final class Effects {
         }
     }
 
+    /** Trails: a soft wide ribbon under a brighter narrow one, tapering and fading towards the tail. */
+    private static void renderTrails(MatrixStack ms, VertexConsumer vc, Vec3d cam, float td, Trails tr, long now) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.world == null) return;
+        double life = tr.length.get() * 1000, w = tr.width.get();
+        for (var e : tr.trails().entrySet()) {
+            Entity ent = mc.world.getEntityById(e.getKey());
+            if (ent == null || e.getValue().isEmpty()) continue;
+            List<Vec3d> pts = new ArrayList<>();
+            List<Long> times = new ArrayList<>();
+            for (Trails.Point p : e.getValue()) { pts.add(p.pos()); times.add(p.time()); }
+            pts.add(Trails.anchor(ent, ent.getLerpedPos(td))); // the head follows the body smoothly between ticks
+            times.add(now);
+            if (pts.size() < 2) continue;
+            int n = pts.size();
+            double[] wide = new double[n], thin = new double[n];
+            int[] soft = new int[n], core = new int[n];
+            for (int i = 0; i < n; i++) {
+                float f = (float) Math.min(1, (now - times.get(i)) / life); // 0 at the head, 1 at the tail
+                float k = (float) Math.pow(1 - f, 1.4);
+                int c = Theme.lerp(Theme.LIGHT, Theme.DEEP, f);
+                wide[i] = w * 2.4 * (0.35 + 0.65 * (1 - f));
+                thin[i] = w * (0.25 + 0.75 * (1 - f));
+                soft[i] = glow(c, k * 0.22f);
+                core[i] = glow(Theme.lerp(c, 0xFFFFFFFF, 0.25f * (1 - f)), k * 0.7f);
+            }
+            WorldRender.ribbon(ms, vc, cam, pts, wide, soft);
+            WorldRender.ribbon(ms, vc, cam, pts, thin, core);
+        }
+    }
+
+    /** Breadcrumbs: your path as a line, faint where it is old and bright where you just were. */
+    public static void renderBreadcrumbs(MatrixStack ms, VertexConsumer vc, Vec3d cam) {
+        Breadcrumbs bc = ModuleManager.get(Breadcrumbs.class);
+        if (!bc.isEnabled() || bc.points().size() < 2) return;
+        int n = bc.points().size(), i = 0;
+        Vec3d prev = null;
+        for (Vec3d p : bc.points()) {
+            i++;
+            if (p == Breadcrumbs.GAP) { prev = null; continue; }
+            if (prev != null) {
+                float f = i / (float) n; // 0 oldest .. 1 newest
+                int c = Theme.withAlpha(Theme.lerp(Theme.DEEP, Theme.LIGHT, f), Math.round(70 + 185 * f));
+                WorldRender.line(ms, vc, cam, prev, p, c, 2f);
+            }
+            prev = p;
+        }
+    }
+
     private static void renderExtrasGlow(MatrixStack ms, VertexConsumer vc, Vec3d cam, float td, long now) {
         MinecraftClient mc = MinecraftClient.getInstance();
         for (Pop p : POPS) {
@@ -448,6 +493,8 @@ public final class Effects {
             }
         }
         Sparks.render(ms, vc, cam);
+        Trails tr = ModuleManager.get(Trails.class);
+        if (tr.isEnabled()) renderTrails(ms, vc, cam, td, tr, now);
         HoleESP he = ModuleManager.get(HoleESP.class);
         if (he.isEnabled()) for (HoleESP.Hole h : he.holes) {
             int c = glow(h.bedrock() ? 0xFF3BE07A : Theme.MID, 0.35f);
@@ -529,12 +576,6 @@ public final class Effects {
     /** 1 right at the wave front, falling to 0 a block and a half either side. */
     private static float heat(double front, Surface b) { return (float) Math.max(0, 1 - Math.abs(front - b.dist) / 1.4); }
 
-    /** How far a block's glow is lifted as the front passes: a ripple running across the ground. */
-    private static double lift(double front, Surface b, double t) {
-        double d = front - b.dist;
-        return 0.16 * Math.exp(-d * d / 0.35) * (1 - t);
-    }
-
     /**
      * Lift Blocks: how far a block's highlight has risen. Each block starts when the front reaches it, so the near
      * ones go first and the wave rolls outwards; it pops up fast, settles back down, then gives one small bounce.
@@ -581,16 +622,17 @@ public final class Effects {
         }
         Shockwave sw = ModuleManager.get(Shockwave.class);
         if (sw.outline.get()) for (BlockWave w : BLOCK_WAVES) {
-            double t = (now - w.start) / (double) w.life, fr = front(w, t);
+            double t = (now - w.start) / (double) w.life;
             for (Surface b : w.blocks) {
                 double rise = rise(sw, w, b, t);
                 float k = Math.max(intensity(w, b, t), rise > 0.003 ? 0.7f * (float) (1 - t) : 0);
                 if (k <= 0.03f) continue;
                 int c = Theme.withAlpha(Theme.lerp(0xFFFFF6B0, Theme.LIGHT, Math.min(1, b.dist / w.radius)), (int) (255 * k));
-                for (Vec3d[] f : faces(b, rise > 0.003 ? 0 : lift(fr, b, t), rise))
+                for (Vec3d[] f : faces(b, rise))
                     for (int q = 0; q < 4; q++) WorldRender.line(ms, vc, cam, f[q], f[(q + 1) % 4], c, 1.5f);
             }
         }
+        if (!ModuleManager.get(Breadcrumbs.class).throughWalls.get()) renderBreadcrumbs(ms, vc, cam);
         for (Wave w : WAVES) {
             double t = (now - w.start) / (double) w.life;
             double r = w.jump ? w.radius * easeOutCubic(t) : w.radius * easeOutQuint(t);

@@ -57,6 +57,16 @@ public final class XenonHud {
             if (ModuleManager.get(AdminList.class).isEnabled()) { adminList(ctx, hud); staffWarning(ctx); }
             if (ModuleManager.get(ArrayListModule.class).isEnabled()) arrayList(ctx);
             if (ModuleManager.get(TargetHud.class).isEnabled()) targetHud(ctx, mc);
+            // bottom corners: keystrokes lowest, effects stacked above them on the same side
+            int left = UI.height - 14, right = UI.height - 14;
+            Keystrokes ks = ModuleManager.get(Keystrokes.class);
+            if (ks.isEnabled()) {
+                boolean r = ks.side.is("Right");
+                int top = keystrokes(ctx, mc, ks, r, r ? right : left);
+                if (r) right = top - 12; else left = top - 12;
+            }
+            PotionHud ph = ModuleManager.get(PotionHud.class);
+            if (ph.isEnabled()) { boolean r = ph.side.is("Right"); potions(ctx, mc, r, r ? right : left); }
             UI.end(ctx);
         });
         // toasts use the menu scale so they match the ClickGUI
@@ -85,6 +95,8 @@ public final class XenonHud {
             String c = streamer ? "Hidden" : String.format(java.util.Locale.ROOT, "%d  %d  %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
             segs.add(new Segment("coords", c, "", false));
         }
+        Speedometer sp = ModuleManager.get(Speedometer.class);
+        if (sp.isEnabled()) { String[] r = sp.reading(); segs.add(new Segment("speed", r[0], r[1], false)); }
         SessionTimer st = ModuleManager.get(SessionTimer.class);
         if (st.isEnabled()) segs.add(new Segment("clock", st.elapsed(), " session", false));
         if (hud.totems.get()) {
@@ -134,6 +146,135 @@ public final class XenonHud {
             if (!s.unit.isEmpty()) cx = UI.textCentered(ctx, s.unit, cx, y + 1, H, 14, Theme.SUB, false);
             cx += GAP;
         }
+    }
+
+    // ------------------------------------------------------------------ keystrokes
+
+    private static final java.util.ArrayDeque<Long> LMB = new java.util.ArrayDeque<>(), RMB = new java.util.ArrayDeque<>();
+    private static boolean lmbDown, rmbDown;
+
+    /** Clicks in the last second; {@code down} is the button now, so each press counts once. */
+    private static int cps(java.util.ArrayDeque<Long> q, boolean down, boolean was, long now) {
+        if (down && !was) q.addLast(now);
+        while (!q.isEmpty() && now - q.peekFirst() > 1000) q.pollFirst();
+        return q.size();
+    }
+
+    /** Draws the keys with their bottom edge at {@code bottom}; returns their top. */
+    private static int keystrokes(DrawContext ctx, MinecraftClient mc, Keystrokes ks, boolean right, int bottom) {
+        long now = System.currentTimeMillis();
+        boolean l = mc.options.attackKey.isPressed(), r = mc.options.useKey.isPressed();
+        int lc = cps(LMB, l, lmbDown, now), rc = cps(RMB, r, rmbDown, now);
+        lmbDown = l; rmbDown = r;
+        int k = 40, g = 5, w = k * 3 + g * 2;
+        int h = k * 2 + g + (ks.mouse.get() ? g + 34 : 0) + (ks.space.get() ? g + 22 : 0);
+        int x = right ? UI.width - 14 - w : 14, y = bottom - h;
+        int cy = y;
+        key(ctx, mc.options.forwardKey, x + k + g, cy, k, k, null);
+        cy += k + g;
+        key(ctx, mc.options.leftKey, x, cy, k, k, null);
+        key(ctx, mc.options.backKey, x + k + g, cy, k, k, null);
+        key(ctx, mc.options.rightKey, x + (k + g) * 2, cy, k, k, null);
+        cy += k;
+        if (ks.mouse.get()) {
+            cy += g;
+            int mw = (w - g) / 2;
+            key(ctx, mc.options.attackKey, x, cy, mw, 34, ks.cps.get() ? lc + " CPS" : null);
+            key(ctx, mc.options.useKey, x + mw + g, cy, w - mw - g, 34, ks.cps.get() ? rc + " CPS" : null);
+            cy += 34;
+        }
+        if (ks.space.get()) {
+            cy += g;
+            key(ctx, mc.options.jumpKey, x, cy, w, 22, "");
+        }
+        return y;
+    }
+
+    /** One key: lights up in the theme colours while held. {@code sub} = a second line, or "" for the space bar's bar. */
+    private static void key(DrawContext ctx, net.minecraft.client.option.KeyBinding kb, int x, int y, int w, int h, String sub) {
+        float p = UI.anim(kb, kb.isPressed() ? 1f : 0f, 22f);
+        UI.outlineRound(ctx, x, y, w, h, 9, Theme.PANEL_BORDER, Theme.surface(0xC8));
+        if (p > 0.01f) {
+            float prev = UI.alpha;
+            UI.alpha = prev * p;
+            int in = Math.round((1 - p) * 4); // the light grows out from the middle as you press
+            UI.roundGradient(ctx, x + in, y + in, w - in * 2, h - in * 2, 9, Theme.LIGHT, Theme.DEEP);
+            UI.alpha = prev;
+        }
+        int col = UI.lerpColor(0xFFE6E6E6, Theme.ON_ACCENT, p);
+        if ("".equals(sub)) { UI.round(ctx, x + w / 2 - 18, y + h / 2 - 2, 36, 4, 2, col); return; }
+        String name = keyLabel(kb);
+        if (sub == null) {
+            UI.textCentered(ctx, name, x + w / 2f - UI.textWidth(name, 15, true) / 2, y, h, 15, col, true);
+        } else {
+            UI.textCentered(ctx, name, x + w / 2f - UI.textWidth(name, 13, true) / 2, y + 2, h / 2f + 2, 13, col, true);
+            UI.textCentered(ctx, sub, x + w / 2f - UI.textWidth(sub, 10.5f, false) / 2, y + h / 2f - 3, h / 2f, 10.5f, UI.lerpColor(Theme.SUB, Theme.ON_ACCENT, p), false);
+        }
+    }
+
+    private static String keyLabel(net.minecraft.client.option.KeyBinding kb) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (kb == mc.options.attackKey) return "LMB";
+        if (kb == mc.options.useKey) return "RMB";
+        String s = kb.getBoundKeyLocalizedText().getString();
+        return s.length() > 4 ? s.substring(0, 3) : s.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    // ------------------------------------------------------------------ effects
+
+    /** Longest time seen for each effect, so its bar can run down. */
+    private static final java.util.Map<Object, Integer> EFFECT_MAX = new java.util.HashMap<>();
+
+    private static void potions(DrawContext ctx, MinecraftClient mc, boolean right, int bottom) {
+        List<net.minecraft.entity.effect.StatusEffectInstance> list = new ArrayList<>(mc.player.getStatusEffects());
+        list.removeIf(e -> !e.shouldShowIcon());
+        if (list.isEmpty()) { EFFECT_MAX.clear(); return; }
+        list.sort((a, b) -> a.isInfinite() != b.isInfinite() ? (a.isInfinite() ? -1 : 1) : Integer.compare(b.getDuration(), a.getDuration()));
+        java.util.Set<Object> seen = new java.util.HashSet<>();
+        int w = 216, rowH = 38, pad = 6, h = pad * 2 + list.size() * rowH;
+        int x = right ? UI.width - 14 - w : 14, y = bottom - h;
+        UI.shadow(ctx, x, y + 5, w, h, 14, 18, 0x60000000);
+        UI.outlineRound(ctx, x, y, w, h, 14, Theme.PANEL_BORDER, Theme.surface(0xD9));
+        int ry = y + pad;
+        long now = System.currentTimeMillis();
+        for (var e : list) {
+            var type = e.getEffectType();
+            seen.add(type);
+            int max = EFFECT_MAX.merge(type, e.getDuration(), Math::max);
+            int tint = Theme.lerp(0xFF000000 | type.value().getColor(), 0xFFFFFFFF, 0.25f);
+            ctx.drawGuiTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, net.minecraft.client.gui.hud.InGameHud.getEffectTexture(type),
+                    x + 12, ry + 9, 18, 18, UI.a(0xFFFFFFFF));
+            int lvl = e.getAmplifier() + 1;
+            String name = type.value().getName().getString() + (lvl > 1 ? " " + roman(lvl) : "");
+            String time = e.isInfinite() ? "Infinite" : clock(e.getDuration());
+            float tw = UI.textWidth(time, 12.5f, false);
+            float room = w - 40 - 14 - tw - 10;
+            String shown = name;
+            while (shown.length() > 3 && UI.textWidth(shown, 13.5f, true) > room) shown = shown.substring(0, shown.length() - 1);
+            if (!shown.equals(name)) shown = shown.stripTrailing() + "...";
+            UI.textCentered(ctx, shown, x + 38, ry, rowH - 6, 13.5f, 0xFFF2F2F2, true);
+            // under ten seconds the time pulses, so you notice it running out
+            boolean low = !e.isInfinite() && e.getDuration() < 200;
+            int tc = low ? Theme.lerp(0xFFFF8A90, Theme.SUB, (float) (0.5 + 0.5 * Math.sin(now / 160.0))) : Theme.SUB;
+            UI.textCentered(ctx, time, x + w - 14 - tw, ry, rowH - 6, 12.5f, tc, false);
+            float frac = e.isInfinite() || max <= 0 ? 1f : Math.min(1f, e.getDuration() / (float) max);
+            int bw = w - 38 - 14;
+            UI.round(ctx, x + 38, ry + rowH - 10, bw, 3, 1, 0x22FFFFFF);
+            UI.round(ctx, x + 38, ry + rowH - 10, Math.max(3, Math.round(bw * UI.anim(type, frac, 10f))), 3, 1, tint);
+            ry += rowH;
+        }
+        EFFECT_MAX.keySet().retainAll(seen);
+    }
+
+    private static String clock(int ticks) {
+        int s = ticks / 20;
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    private static String roman(int n) {
+        String[] r = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
+        return n > 0 && n < r.length ? r[n] : String.valueOf(n);
     }
 
     /** Per-module ArrayList state: [0] = show animation 0..1, [1] = current y. */

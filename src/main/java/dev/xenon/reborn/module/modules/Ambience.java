@@ -21,5 +21,5 @@ public class Ambience extends Module {
     public final BooleanSetting stars = add(new BooleanSetting("Stars", true));
     public final NumberSetting starCount = add(new NumberSetting("Stars Amount", 140, 20, 500, 10));
     public final NumberSetting tint = add(new NumberSetting("Screen Tint", 0.35, 0, 1, 0.05));
-    public Ambience() { super("Ambience", "Glowing aurora, flashing sky lines, twinkling stars and a screen tint, all adjustable.", Category.RENDER); }
+    public Ambience() { super("Ambience", "Glowing aurora, flashing sky lines, twinkling stars and a screen tint, all adjustable.", Category.WORLD); }
 }

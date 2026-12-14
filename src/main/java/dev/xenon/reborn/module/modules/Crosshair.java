@@ -11,5 +11,5 @@ public class Crosshair extends Module {
     public final NumberSetting size = add(new NumberSetting("Size", 6, 2, 14, 1));
     public final NumberSetting gap = add(new NumberSetting("Gap", 3, 0, 8, 1));
     public final BooleanSetting dot = add(new BooleanSetting("Center Dot", true));
-    public Crosshair() { super("Crosshair", "A clean crosshair in your theme colour that replaces the vanilla one.", Category.RENDER); }
+    public Crosshair() { super("Crosshair", "A clean crosshair in your theme colour that replaces the vanilla one.", Category.VISUALS); }
 }

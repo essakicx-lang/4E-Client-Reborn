@@ -16,5 +16,5 @@ public class Fog extends Module {
     public final NumberSetting brightness = add(new NumberSetting("Fog Brightness", 1.0, 0.2, 1.5, 0.05));
     public final BooleanSetting sky = add(new BooleanSetting("Hide Sky", true));
     public final BooleanSetting dayNight = add(new BooleanSetting("Night Dimming", false));
-    public Fog() { super("Fog", "Thick glowing theme-coloured fog with adjustable distance and colour.", Category.RENDER); }
+    public Fog() { super("Fog", "Thick glowing theme-coloured fog with adjustable distance and colour.", Category.WORLD); }
 }

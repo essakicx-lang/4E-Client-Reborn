@@ -15,5 +15,5 @@ public class Shockwave extends Module {
     public final NumberSetting liftHeight = add(new NumberSetting("Lift Height", 0.55, 0.2, 1.2, 0.05));
     public final BooleanSetting onJump = add(new BooleanSetting("On Jump", true));
     public final BooleanSetting onHit = add(new BooleanSetting("On Hit", false));
-    public Shockwave() { super("Shockwave", "When you jump, a wave of light runs across the blocks around you.", Category.RENDER); }
+    public Shockwave() { super("Shockwave", "When you jump, a wave of light runs across the blocks around you.", Category.VISUALS); }
 }

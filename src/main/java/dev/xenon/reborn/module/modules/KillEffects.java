@@ -9,5 +9,5 @@ public class KillEffects extends Module {
     public final BooleanSetting beam = add(new BooleanSetting("Beam", true));
     public final BooleanSetting ring = add(new BooleanSetting("Ring", true));
     public final BooleanSetting sparks = add(new BooleanSetting("Sparks", true));
-    public KillEffects() { super("KillEffects", "A beam of light, a ring and a burst of sparks where something you hit dies.", Category.RENDER); }
+    public KillEffects() { super("KillEffects", "A beam of light, a ring and a burst of sparks where something you hit dies.", Category.VISUALS); }
 }

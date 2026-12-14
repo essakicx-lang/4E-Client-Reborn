@@ -11,5 +11,5 @@ public class ViewModel extends Module {
     public final NumberSetting z = add(new NumberSetting("Z", 0, -1, 1, 0.02));
     public final NumberSetting scale = add(new NumberSetting("Scale", 1, 0.3, 1.5, 0.05));
 
-    public ViewModel() { super("ViewModel", "Move and resize the items in your hands (first person).", Category.RENDER); }
+    public ViewModel() { super("ViewModel", "Move and resize the items in your hands (first person).", Category.VISUALS); }
 }

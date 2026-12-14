@@ -4,6 +4,9 @@ public enum Category {
     COMBAT("Combat", "combat"),
     UTILITIES("Utilities", "utilities"),
     RENDER("Render", "render"),
+    VISUALS("Visuals", "visuals"),
+    WORLD("World", "world"),
+    HUD("HUD", "hud"),
     BASEFINDING("Basefinding", "basefinding"),
     DONUT("Donut", "donut"),
     XENON_PLUS("4E+", "xenonplus");

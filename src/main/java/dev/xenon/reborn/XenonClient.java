@@ -36,6 +36,11 @@ public class XenonClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.of(MOD_ID, "hud"), (ctx, tick) -> dev.xenon.reborn.util.UI.safe(ctx, "HUD", () -> XenonHud.render(ctx, tick)));
         HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
                 dev.xenon.reborn.hud.CrosshairRenderer::wrap);
+        // PotionHUD can stand in for the vanilla effect icons in the top right
+        HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.STATUS_EFFECTS, vanilla -> (ctx, tick) -> {
+            var ph = dev.xenon.reborn.module.ModuleManager.get(dev.xenon.reborn.module.modules.PotionHud.class);
+            if (!(ph.isEnabled() && ph.hideVanilla.get())) vanilla.render(ctx, tick);
+        });
         net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> guard("world rendering", () -> dev.xenon.reborn.hud.WorldOverlay.render(ctx)));
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         // ".admin ..." and ".oresim ..." chat commands stay on this side: never sent to the server
