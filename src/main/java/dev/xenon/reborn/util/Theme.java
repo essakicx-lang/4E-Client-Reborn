@@ -8,9 +8,9 @@ public final class Theme {
     private Theme() {}
 
     // accent colours: mutable so the theme presets can recolour the whole client
-    public static int LIGHT = 0xFF86AEFF;   // highlight stop
-    public static int MID = 0xFF3D6CF0;     // main accent
-    public static int DEEP = 0xFF2448C4;    // shaded stop
+    public static int LIGHT = 0xFFFFB3D9;   // highlight stop
+    public static int MID = 0xFFFF5FAE;     // main accent
+    public static int DEEP = 0xFFB040FF;    // shaded stop
     public static int ROW_ON = 0x24FBD806;
     /** Dark text/icon colour drawn on top of the accent. */
     public static int ON_ACCENT = 0xFF241A00;
@@ -20,7 +20,8 @@ public final class Theme {
         Preset(String name, int light, int mid, int deep) { this(name, light, mid, deep, 0.07f); }
     }
     public static final Preset[] PRESETS = {
-            new Preset("4E", 0xFF86AEFF, 0xFF3D6CF0, 0xFF2448C4),
+            new Preset("Love", 0xFFFFB3D9, 0xFFFF5FAE, 0xFFB040FF, 0.08f),
+            new Preset("Classic", 0xFF86AEFF, 0xFF3D6CF0, 0xFF2448C4),
             new Preset("Gold", 0xFFFFE94A, 0xFFFBD806, 0xFFF6A800, 0.05f),
             new Preset("Graphite", 0xFFF2F3F5, 0xFFD5D7DD, 0xFFA9ACB5, 0f),
             new Preset("Midnight", 0xFF8FB4FF, 0xFF5B8CFF, 0xFF3A62D9, 0.1f),
@@ -46,7 +47,7 @@ public final class Theme {
             new Preset("Blood", 0xFFFF6B6B, 0xFFD11F2F, 0xFF8F0F1C, 0.1f),
             new Preset("Abyss", 0xFF6FA8FF, 0xFF2E5BD9, 0xFF16308A, 0.12f),
     };
-    public static String current = "4E";
+    public static String current = "Love";
 
     /** The preset colours being blended towards; the logo uses these so it is only recoloured once. */
     public static int targetLight = LIGHT, targetMid = MID, targetDeep = DEEP;

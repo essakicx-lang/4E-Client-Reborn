@@ -20,8 +20,8 @@ import org.slf4j.LoggerFactory;
 
 
 public class XenonClient implements ClientModInitializer {
-    public static final String MOD_ID = "xenon";
-    public static final Logger LOGGER = LoggerFactory.getLogger("4E Client Reborn");
+    public static final String MOD_ID = "lovemacros";
+    public static final Logger LOGGER = LoggerFactory.getLogger("Love Macros");
     public static final Identifier LOGO = Identifier.of(MOD_ID, "textures/logo.png");
     public static String VERSION = "1.0.0";
 
@@ -53,7 +53,14 @@ public class XenonClient implements ClientModInitializer {
             return true;
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> Config.save());
-        LOGGER.info("4E Client Reborn {} loaded", VERSION);
+        LOGGER.info("Love Macros {} loaded", VERSION);
+    }
+
+    /** "[Love Macros] " in the client's pink, put in front of every chat message the client writes. */
+    public static net.minecraft.text.MutableText prefix() {
+        return Text.literal("[").formatted(Formatting.DARK_GRAY)
+                .append(Text.literal("\u2764 Love Macros").formatted(Formatting.LIGHT_PURPLE))
+                .append(Text.literal("] ").formatted(Formatting.DARK_GRAY));
     }
 
     /** Called from KeyboardMixin for every key press while no screen is open. */
@@ -65,9 +72,9 @@ public class XenonClient implements ClientModInitializer {
             Notifications n = ModuleManager.get(Notifications.class);
             if (n.isEnabled() && m != ModuleManager.get(dev.xenon.reborn.module.modules.ClickGui.class)) n.push(m);
             if (mc.player != null && n.isEnabled() && n.chat.get() && m.isVisible()) {
-                mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD)
+                mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix()
                         .append(Text.literal(m.getName() + " ").formatted(Formatting.WHITE))
-                        .append(m.isEnabled() ? Text.literal("enabled").formatted(Formatting.YELLOW)
+                        .append(m.isEnabled() ? Text.literal("enabled").formatted(Formatting.GREEN)
                                 : Text.literal("disabled").formatted(Formatting.GRAY)));
             }
         }
@@ -92,6 +99,6 @@ public class XenonClient implements ClientModInitializer {
     }
 
     public static void failed(String what, Throwable t) {
-        if (FAILED.add(what)) LOGGER.error("4E {} failed (further errors from it are not logged)", what, t);
+        if (FAILED.add(what)) LOGGER.error("Love Macros: {} failed (further errors from it are not logged)", what, t);
     }
 }

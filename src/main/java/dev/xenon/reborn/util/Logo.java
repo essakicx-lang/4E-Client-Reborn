@@ -14,12 +14,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The 4E logo recoloured to the current theme. The source art is a white mask filled with the theme's
+ * The Love Macros heart recoloured to the current theme. The source art is a white mask filled with the theme's
  * LIGHT -> MID -> DEEP gradient, then the image is box-filtered down to the
  * exact physical pixel size it is drawn at, so it stays sharp at any GUI scale.
  */
 public final class Logo {
     private Logo() {}
+
+    /** Size of the source art (a 200x180 heart); draw it at this aspect so it is never squashed. */
+    public static final int SRC_W = 200, SRC_H = 180;
+    public static final float ASPECT = SRC_W / (float) SRC_H;
 
     private static int[] src; // ARGB
     private static int srcW, srcH;
@@ -45,7 +49,7 @@ public final class Logo {
         int pw = Math.max(1, Math.round(w * ps)), ph = Math.max(1, Math.round(h * ps));
         Identifier id = texture(pw, ph);
         if (id == null) {
-            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, XenonClient.LOGO, Math.round(x), Math.round(y), 0, 0, Math.round(w), Math.round(h), 278, 160, 278, 160, UI.a(0xFFFFFFFF));
+            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, XenonClient.LOGO, Math.round(x), Math.round(y), 0, 0, Math.round(w), Math.round(h), SRC_W, SRC_H, SRC_W, SRC_H, UI.a(0xFFFFFFFF));
             return;
         }
         Matrix3x2fStack m = ctx.getMatrices();
@@ -99,7 +103,7 @@ public final class Logo {
             int R = Math.min(255, Math.round(ar / aa)), G = Math.min(255, Math.round(ag / aa)), B = Math.min(255, Math.round(ab / aa));
             out.setColorArgb(ox, oy, (Math.round(al * 255) << 24) | (R << 16) | (G << 8) | B);
         }
-        Identifier id = Identifier.of("xenon", "dynamic/logo_" + Integer.toHexString(key) + "_" + pw + "x" + ph);
+        Identifier id = Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "dynamic/logo_" + Integer.toHexString(key) + "_" + pw + "x" + ph);
         tm.registerTexture(id, new NativeImageBackedTexture(id::toString, out));
         CACHE.put(ck, id);
         return id;

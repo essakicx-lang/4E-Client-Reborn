@@ -1,4 +1,4 @@
-# 4E Client Reborn
+# Love Macros
 
 love and zynoity
 
@@ -6,7 +6,7 @@ A client-side Fabric mod for Minecraft **1.21.11** with themed GUIs, HUD and vis
 
 | | |
 |---|---|
-| Version | 2.7.0 |
+| Version | 3.0.0 |
 | Minecraft | 1.21.11 |
 | Fabric Loader | 0.18.4 or newer |
 | Fabric API | 0.141.7+1.21.11 |
@@ -22,7 +22,7 @@ cd 4E-Client-Reborn
 ./gradlew build        # Windows: gradlew.bat build
 ```
 
-The mod jar ends up in `build/libs/4e-client-reborn-<version>+mc1.21.11.jar` (ignore the `-sources.jar`).
+The mod jar ends up in `build/libs/love-macros-<version>+mc1.21.11.jar` (ignore the `-sources.jar`).
 
 To launch a dev client straight from the source:
 
@@ -36,8 +36,10 @@ Optional flags: `-PwinW=1280 -PwinH=720` sets the window size, and `-PquickWorld
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for Minecraft 1.21.11.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 1.21.11 in your `.minecraft/mods` folder.
-3. Put the built `4e-client-reborn-…+mc1.21.11.jar` in the same `mods` folder.
-4. Start the game with the Fabric profile.
+3. Put the built `love-macros-…+mc1.21.11.jar` in the same `mods` folder. Remove any older `4e-client-reborn` jar first.
+4. Start the game with the Fabric profile and press Right Shift to open the menu.
+
+Settings live in `config/love-macros.json`. The first launch copies them over from an older `4e-client-reborn.json`.
 
 ## Project layout
 

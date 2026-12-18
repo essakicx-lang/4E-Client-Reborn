@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Staff list for the HUD. Staff are the names on your list (config/4e-admins.txt, or .admin add in chat),
+ * Staff list for the HUD. Staff are the names on your list (config/love-macros-admins.txt, or .admin add in chat),
  * DonutSMP's own staff if Donut Staff List is on, plus, if Detect Ranks is on, anyone whose tab-list name carries a staff rank tag like [Admin] or [Mod].
  * Online status comes from the tab list.
  */
@@ -33,7 +33,7 @@ public class AdminList extends Module {
 
     public AdminList() { super("AdminList", "Shows which staff are online. Add names in chat with .admin add <name>.", Category.DONUT); }
 
-    public static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("4e-admins.txt");
+    public static final Path FILE = dev.xenon.reborn.config.Config.dataFile("love-macros-admins.txt", "4e-admins.txt");
 
     /**
      * DonutSMP's staff (from the Petey+ addon's list, taken from donutsmpwiki.com), with the rank group each is in.
@@ -234,7 +234,7 @@ public class AdminList extends Module {
 
     private void save() {
         try {
-            StringBuilder sb = new StringBuilder("# 4E Client Reborn staff list: one Minecraft name per line.\n# Edit this file or use .admin add <name> / .admin del <name> in chat.\n");
+            StringBuilder sb = new StringBuilder("# Love Macros staff list: one Minecraft name per line.\n# Edit this file or use .admin add <name> / .admin del <name> in chat.\n");
             for (String n : names.values()) sb.append(n).append('\n');
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, sb.toString());
@@ -287,6 +287,6 @@ public class AdminList extends Module {
 
     private static void say(String s) {
         if (mc.inGameHud == null) return;
-        mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD).append(Text.literal(s).formatted(Formatting.WHITE)));
+        mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix().append(Text.literal(s).formatted(Formatting.WHITE)));
     }
 }

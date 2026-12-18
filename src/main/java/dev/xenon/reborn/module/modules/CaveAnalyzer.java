@@ -127,7 +127,7 @@ public class CaveAnalyzer extends Module {
             centerCx = me.x;
             centerCz = me.z;
             if (exec == null) exec = Executors.newSingleThreadExecutor(job -> {
-                Thread t = new Thread(job, "4E Cave Analyzer");
+                Thread t = new Thread(job, "Love Macros Cave Analyzer");
                 t.setDaemon(true);
                 t.setPriority(Thread.MIN_PRIORITY);
                 return t;
@@ -222,7 +222,7 @@ public class CaveAnalyzer extends Module {
     }
 
     private void chat(String msg) {
-        mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD).append(Text.literal(msg).formatted(Formatting.WHITE)));
+        mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix().append(Text.literal(msg).formatted(Formatting.WHITE)));
     }
 
     /** Called every frame: fades markers in and out and glides them to their latest position. */

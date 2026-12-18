@@ -102,8 +102,9 @@ public class Panel {
         // shadow, border, body
         UI.shadow(ctx, x, y + 6, W, h, 14, 22, 0x80000000);
         UI.shadow(ctx, x, y, W, h, 14, 30, Theme.withAlpha(Theme.MID, 0x1E));
-        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, W, h, 14, 1f);
-        UI.outlineRound(ctx, x, y, W, h, 14, Theme.withAlpha(Theme.MID, 0x2A), Theme.PANEL_BG);
+        var gui = ModuleManager.get(dev.xenon.reborn.module.modules.ClickGui.class);
+        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, W, h, 14, gui.blur.get().floatValue());
+        UI.outlineRound(ctx, x, y, W, h, 14, Theme.withAlpha(Theme.MID, 0x34), Theme.surface(gui.glass()));
         UI.roundGradient(ctx, x + 1, y + 1, W - 2, HEADER - 2, 13, Theme.withAlpha(Theme.MID, 0x16), 0x00000000);
 
         // header: icon tile, title, counter pill
@@ -196,7 +197,7 @@ public class Panel {
             UI.textCentered(ctx, v, right - UI.textWidth(v, 14, true), cy, 22, 14, Theme.MID, true);
             double pct = UI.anim(n, (float) ((n.get() - n.getMin()) / (n.getMax() - n.getMin())), 24f);
             int tw = right - lx;
-            UI.round(ctx, lx, cy + 27, tw, 3, 1, 0xFF34353C);
+            UI.round(ctx, lx, cy + 27, tw, 3, 1, 0x30FFFFFF);
             UI.roundGradient(ctx, lx, cy + 27, Math.max(3, (int) (tw * pct)), 3, 1, Theme.LIGHT, Theme.DEEP);
             UI.shadow(ctx, lx + (int) (tw * pct) - 6, cy + 22, 12, 12, 6, 8, Theme.withAlpha(Theme.MID, 0x60));
             UI.circle(ctx, lx + (int) (tw * pct), cy + 28, 6, 0xFFF2F2F2);

@@ -165,7 +165,7 @@ public class OreSim extends Module {
                 buildError = e.toString();
                 XenonClient.LOGGER.error("OreSim could not read the world generation data", e);
             } finally { building = false; }
-        }, "4E OreSim setup");
+        }, "Love Macros OreSim setup");
         t.setDaemon(true);
         t.start();
     }
@@ -592,7 +592,7 @@ public class OreSim extends Module {
 
     // ------------------------------------------------------------------ seeds
 
-    private static final Path SEEDS = FabricLoader.getInstance().getConfigDir().resolve("4e-oresim-seeds.txt");
+    private static final Path SEEDS = dev.xenon.reborn.config.Config.dataFile("love-macros-oresim-seeds.txt", "4e-oresim-seeds.txt");
     private static Map<String, Long> seeds;
 
     /** DonutSMP's world seed, as the Petey+ OreSim Miner shipped it. Only right 175,000+ blocks out on X or Z. */
@@ -640,7 +640,7 @@ public class OreSim extends Module {
     }
 
     private static void saveSeeds() {
-        StringBuilder sb = new StringBuilder("# 4E Client Reborn OreSim: one server per line, \"address seed\".\n# Set with .oresim seed <seed> while on the server.\n");
+        StringBuilder sb = new StringBuilder("# Love Macros OreSim: one server per line, \"address seed\".\n# Set with .oresim seed <seed> while on the server.\n");
         seeds().forEach((k, v) -> sb.append(k).append(' ').append(v).append('\n'));
         try { Files.createDirectories(SEEDS.getParent()); Files.writeString(SEEDS, sb.toString()); }
         catch (Exception e) { XenonClient.LOGGER.warn("Could not save {}", SEEDS, e); }
@@ -694,6 +694,6 @@ public class OreSim extends Module {
 
     private static void say(String s) {
         if (mc.inGameHud == null) return;
-        mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD).append(Text.literal(s).formatted(Formatting.WHITE)));
+        mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix().append(Text.literal(s).formatted(Formatting.WHITE)));
     }
 }

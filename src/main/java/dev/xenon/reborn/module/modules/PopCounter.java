@@ -29,7 +29,7 @@ public class PopCounter extends Module {
         String name = p.getName().getString();
         String msg = name + " popped " + n + (n == 1 ? " totem" : " totems");
         if (chat.get() && mc.inGameHud != null)
-            mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD).append(Text.literal(msg).formatted(Formatting.WHITE)));
+            mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix().append(Text.literal(msg).formatted(Formatting.WHITE)));
         if (toast.get()) ModuleManager.get(Notifications.class).alert(this, msg);
         if (visual.get()) dev.xenon.reborn.hud.Effects.popBurst(p);
     }

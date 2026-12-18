@@ -80,7 +80,7 @@ public final class DiscordProfile {
             } finally {
                 busy = false;
             }
-        }, "4E Discord profile");
+        }, "Love Macros Discord profile");
         t.setDaemon(true);
         t.start();
     }
@@ -99,7 +99,7 @@ public final class DiscordProfile {
             try {
                 HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NORMAL).build();
                 HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(12))
-                        .header("User-Agent", "4E-Client-Reborn").GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+                        .header("User-Agent", "Love-Macros").GET().build(), HttpResponse.BodyHandlers.ofInputStream());
                 if (r.statusCode() != 200) { r.body().close(); return; }
                 try (InputStream in = r.body(); NativeImage img = NativeImage.read(in)) {
                     int w = img.getWidth(), h = img.getHeight(), s = Math.min(w, h), ox = (w - s) / 2, oy = (h - s) / 2;
@@ -114,9 +114,9 @@ public final class DiscordProfile {
                     srcVersion++;
                 }
             } catch (Exception e) {
-                XenonClient.LOGGER.info("4E: couldn't load the Discord profile picture ({})", e.toString());
+                XenonClient.LOGGER.info("Love Macros: couldn't load the Discord profile picture ({})", e.toString());
             }
-        }, "4E Discord avatar");
+        }, "Love Macros Discord avatar");
         t.setDaemon(true);
         t.start();
     }
@@ -164,7 +164,7 @@ public final class DiscordProfile {
         }
         var tm = MinecraftClient.getInstance().getTextureManager();
         if (tex != null) tm.destroyTexture(tex);
-        tex = Identifier.of("xenon", "dynamic/discord_avatar_" + p + "_" + srcVersion);
+        tex = Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "dynamic/discord_avatar_" + p + "_" + srcVersion);
         tm.registerTexture(tex, new NativeImageBackedTexture(tex::toString, out));
         texSize = p;
         texVersion = srcVersion;

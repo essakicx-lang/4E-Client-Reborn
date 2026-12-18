@@ -16,7 +16,7 @@ public class Hud extends Module {
     public final NumberSetting scale = add(new NumberSetting("Scale", 1.0, 0.6, 2.0, 0.05));
 
     public Hud() {
-        super("HUD", "The 4E info bar at the top of your screen.", Category.HUD);
+        super("HUD", "The Love Macros info bar at the top of your screen.", Category.HUD);
         setVisible(false);
     }
 }

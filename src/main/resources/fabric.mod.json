@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "id": "xenon",
+  "id": "lovemacros",
   "version": "${version}",
-  "name": "4E Client Reborn",
-  "description": "4E Client Reborn - a client-side utility mod with themed GUIs and visuals.",
+  "name": "Love Macros",
+  "description": "Love Macros - a client-side utility mod with combat macros, themed GUIs and visuals.",
   "authors": [
     "love"
   ],
   "license": "All-Rights-Reserved",
-  "icon": "assets/xenon/icon.png",
+  "icon": "assets/lovemacros/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -22,7 +22,7 @@
     "fabric-api": "*"
   },
   "mixins": [
-    "xenon.mixins.json"
+    "lovemacros.mixins.json"
   ],
-  "accessWidener": "xenon.accesswidener"
+  "accessWidener": "lovemacros.accesswidener"
 }

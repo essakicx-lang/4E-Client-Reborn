@@ -19,11 +19,14 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /**
- * Discord Rich Presence over Discord's local IPC pipe (no extra libraries). Shows "4E Client Reborn",
+ * Discord Rich Presence over Discord's local IPC pipe (no extra libraries). Shows "Love Macros",
  * where you're playing and how long for. Runs on its own thread so the game never waits on Discord.
  */
 public class DiscordRPC extends Module {
-    /** Discord application id ("4E Client Reborn" app). Can be overridden with config/xenon-discord-id.txt. */
+    /**
+     * Discord application id. Discord shows the application's own name as the game, so this one still reads as the
+     * app it was registered as; put the id of an app named "Love Macros" in config/love-macros-discord-id.txt to change it.
+     */
     public static final String DEFAULT_APP_ID = "1580954509801164942";
 
     public final BooleanSetting showServer = add(new BooleanSetting("Show Server", true));
@@ -34,11 +37,11 @@ public class DiscordRPC extends Module {
     private volatile boolean running;
     private final long started = System.currentTimeMillis() / 1000;
 
-    public DiscordRPC() { super("DiscordRPC", "Shows 4E Client Reborn as your Discord status.", Category.XENON_PLUS); }
+    public DiscordRPC() { super("DiscordRPC", "Shows Love Macros as your Discord status.", Category.XENON_PLUS); }
 
     private static String appId() {
         try {
-            Path p = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("xenon-discord-id.txt");
+            Path p = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("love-macros-discord-id.txt");
             if (Files.exists(p)) { String s = Files.readString(p).trim(); if (s.matches("\\d{15,21}")) return s; }
         } catch (IOException ignored) {}
         return DEFAULT_APP_ID;
@@ -46,7 +49,7 @@ public class DiscordRPC extends Module {
 
     @Override public void onEnable() {
         running = true;
-        worker = new Thread(this::loop, "4E Discord RPC");
+        worker = new Thread(this::loop, "Love Macros Discord RPC");
         worker.setDaemon(true);
         worker.start();
     }
@@ -142,7 +145,7 @@ public class DiscordRPC extends Module {
     private void loop() {
         String id = appId();
         if (id.isEmpty()) {
-            XenonClient.LOGGER.warn("DiscordRPC: no Discord application id. Put it in config/xenon-discord-id.txt");
+            XenonClient.LOGGER.warn("DiscordRPC: no Discord application id. Put it in config/love-macros-discord-id.txt");
             return;
         }
         while (running) {
@@ -196,7 +199,7 @@ public class DiscordRPC extends Module {
         }
         JsonObject assets = new JsonObject();
         assets.addProperty("large_image", "logo");
-        assets.addProperty("large_text", "4E Client Reborn v" + XenonClient.VERSION);
+        assets.addProperty("large_text", "Love Macros v" + XenonClient.VERSION);
         act.add("assets", assets);
 
         JsonObject args = new JsonObject();

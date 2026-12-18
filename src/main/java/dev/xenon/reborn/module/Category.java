@@ -9,7 +9,7 @@ public enum Category {
     HUD("HUD", "hud"),
     BASEFINDING("Basefinding", "basefinding"),
     DONUT("Donut", "donut"),
-    XENON_PLUS("4E+", "xenonplus");
+    XENON_PLUS("Client", "xenonplus");
 
     public final String display;
     public final String icon;

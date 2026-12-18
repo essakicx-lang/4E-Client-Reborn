@@ -358,20 +358,6 @@ public final class Effects {
         }
     }
 
-    /** A ring in any plane (u and v are unit axes of the plane): bloom halo and a white-hot core, like glowRing. */
-    private static void tiltedRing(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, Vec3d u, Vec3d v, double r, float a, int tint) {
-        double[] rs = {r - 0.2, r - 0.035, r, r + 0.035, r + 0.2};
-        int[] cs = {0, glow(tint, a * 0.55f), glow(0xFFFFFFFF, a * 0.95f), glow(tint, a * 0.55f), 0};
-        int seg = 64;
-        for (int i = 0; i < seg; i++) {
-            double a0 = Math.PI * 2 * i / seg, a1 = Math.PI * 2 * (i + 1) / seg;
-            Vec3d d0 = u.multiply(Math.cos(a0)).add(v.multiply(Math.sin(a0))), d1 = u.multiply(Math.cos(a1)).add(v.multiply(Math.sin(a1)));
-            for (int k = 0; k < 4; k++)
-                WorldRender.quad(ms, vc, cam, c.add(d0.multiply(rs[k])), cs[k], c.add(d0.multiply(rs[k + 1])), cs[k + 1],
-                        c.add(d1.multiply(rs[k + 1])), cs[k + 1], c.add(d1.multiply(rs[k])), cs[k]);
-        }
-    }
-
     /** Bloom-style ring: wide soft halo, then a thin white-hot core. Additive. */
     private static void glowRing(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d c, double r, float a, int tint) {
         double halo = 0.32, core = 0.05;
@@ -399,55 +385,6 @@ public final class Effects {
         }
     }
 
-    /** Trails: a soft wide ribbon under a brighter narrow one, tapering and fading towards the tail. */
-    private static void renderTrails(MatrixStack ms, VertexConsumer vc, Vec3d cam, float td, Trails tr, long now) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world == null) return;
-        double life = tr.length.get() * 1000, w = tr.width.get();
-        for (var e : tr.trails().entrySet()) {
-            Entity ent = mc.world.getEntityById(e.getKey());
-            if (ent == null || e.getValue().isEmpty()) continue;
-            List<Vec3d> pts = new ArrayList<>();
-            List<Long> times = new ArrayList<>();
-            for (Trails.Point p : e.getValue()) { pts.add(p.pos()); times.add(p.time()); }
-            pts.add(Trails.anchor(ent, ent.getLerpedPos(td))); // the head follows the body smoothly between ticks
-            times.add(now);
-            if (pts.size() < 2) continue;
-            int n = pts.size();
-            double[] wide = new double[n], thin = new double[n];
-            int[] soft = new int[n], core = new int[n];
-            for (int i = 0; i < n; i++) {
-                float f = (float) Math.min(1, (now - times.get(i)) / life); // 0 at the head, 1 at the tail
-                float k = (float) Math.pow(1 - f, 1.4);
-                int c = Theme.lerp(Theme.LIGHT, Theme.DEEP, f);
-                wide[i] = w * 2.4 * (0.35 + 0.65 * (1 - f));
-                thin[i] = w * (0.25 + 0.75 * (1 - f));
-                soft[i] = glow(c, k * 0.22f);
-                core[i] = glow(Theme.lerp(c, 0xFFFFFFFF, 0.25f * (1 - f)), k * 0.7f);
-            }
-            WorldRender.ribbon(ms, vc, cam, pts, wide, soft);
-            WorldRender.ribbon(ms, vc, cam, pts, thin, core);
-        }
-    }
-
-    /** Breadcrumbs: your path as a line, faint where it is old and bright where you just were. */
-    public static void renderBreadcrumbs(MatrixStack ms, VertexConsumer vc, Vec3d cam) {
-        Breadcrumbs bc = ModuleManager.get(Breadcrumbs.class);
-        if (!bc.isEnabled() || bc.points().size() < 2) return;
-        int n = bc.points().size(), i = 0;
-        Vec3d prev = null;
-        for (Vec3d p : bc.points()) {
-            i++;
-            if (p == Breadcrumbs.GAP) { prev = null; continue; }
-            if (prev != null) {
-                float f = i / (float) n; // 0 oldest .. 1 newest
-                int c = Theme.withAlpha(Theme.lerp(Theme.DEEP, Theme.LIGHT, f), Math.round(70 + 185 * f));
-                WorldRender.line(ms, vc, cam, prev, p, c, 2f);
-            }
-            prev = p;
-        }
-    }
-
     private static void renderExtrasGlow(MatrixStack ms, VertexConsumer vc, Vec3d cam, float td, long now) {
         MinecraftClient mc = MinecraftClient.getInstance();
         for (Pop p : POPS) {
@@ -457,22 +394,6 @@ public final class Effects {
             for (int i = 0; i < 3; i++) {
                 double tt = Math.max(0, t - i * 0.12);
                 glowRing(ms, vc, cam, c.add(0, p.entity.getHeight() * (0.2 + 0.3 * i), 0), 0.4 + 1.6 * easeOutCubic(tt), fade, 0xFF3BE07A);
-            }
-        }
-        if (ModuleManager.get(Halo.class).isEnabled() && mc.player != null
-                && (!mc.options.getPerspective().isFirstPerson() || ModuleManager.get(Freecam.class).active())) {
-            // leans with your head, bobs gently, and has three sparks circling it
-            double bob = Math.sin(now / 500.0) * 0.03;
-            double yaw = Math.toRadians(mc.player.getYaw(td)), tilt = Math.toRadians(Math.max(-25, Math.min(25, mc.player.getPitch(td) * 0.35)));
-            Vec3d fwd = new Vec3d(-Math.sin(yaw), 0, Math.cos(yaw)), right = new Vec3d(Math.cos(yaw), 0, Math.sin(yaw));
-            Vec3d v = fwd.multiply(Math.cos(tilt)).add(0, -Math.sin(tilt), 0);
-            Vec3d head = mc.player.getLerpedPos(td).add(0, mc.player.getHeight() + 0.28 + bob, 0).add(fwd.multiply(Math.sin(tilt) * 0.22));
-            tiltedRing(ms, vc, cam, head, right, v, 0.32, 1f, Theme.MID);
-            for (int i = 0; i < 3; i++) {
-                double a = now / 700.0 + i * Math.PI * 2 / 3;
-                Vec3d p = head.add(right.multiply(Math.cos(a) * 0.32)).add(v.multiply(Math.sin(a) * 0.32));
-                WorldRender.glowDot(ms, vc, cam, p, 0.09, glow(Theme.LIGHT, 0.5f));
-                WorldRender.glowDot(ms, vc, cam, p, 0.03, glow(0xFFFFFFFF, 0.9f));
             }
         }
         KillEffects ke = ModuleManager.get(KillEffects.class);
@@ -493,8 +414,6 @@ public final class Effects {
             }
         }
         Sparks.render(ms, vc, cam);
-        Trails tr = ModuleManager.get(Trails.class);
-        if (tr.isEnabled()) renderTrails(ms, vc, cam, td, tr, now);
         HoleESP he = ModuleManager.get(HoleESP.class);
         if (he.isEnabled()) for (HoleESP.Hole h : he.holes) {
             int c = glow(h.bedrock() ? 0xFF3BE07A : Theme.MID, 0.35f);
@@ -632,7 +551,6 @@ public final class Effects {
                     for (int q = 0; q < 4; q++) WorldRender.line(ms, vc, cam, f[q], f[(q + 1) % 4], c, 1.5f);
             }
         }
-        if (!ModuleManager.get(Breadcrumbs.class).throughWalls.get()) renderBreadcrumbs(ms, vc, cam);
         for (Wave w : WAVES) {
             double t = (now - w.start) / (double) w.life;
             double r = w.jump ? w.radius * easeOutCubic(t) : w.radius * easeOutQuint(t);

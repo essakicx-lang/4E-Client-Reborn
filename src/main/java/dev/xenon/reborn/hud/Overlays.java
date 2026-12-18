@@ -17,7 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** 2D overlays drawn in design units: nametags, damage numbers, hitmarker and keystrokes. */
+/** 2D overlays drawn in design units: nametags, damage numbers and the hitmarker. */
 public final class Overlays {
     private Overlays() {}
 

@@ -29,7 +29,6 @@ public final class ModuleManager {
         MODULES.add(new FreeLook());
         MODULES.add(new Freecam());
         MODULES.add(new AutoRespawn());
-        MODULES.add(new HoleESP());
         // Render: seeing things through walls
         MODULES.add(new PlayerESP());
         MODULES.add(new ItemESP());
@@ -37,38 +36,32 @@ public final class ModuleManager {
         MODULES.add(new BlockESP());
         MODULES.add(new Xray());
         MODULES.add(new StashFinder());
+        MODULES.add(new HoleESP());
         MODULES.add(new HiddenESP());
         MODULES.add(new Zoom());
         MODULES.add(new NoRender());
         // Visuals: effects and looks
         MODULES.add(new Shockwave());
         MODULES.add(new JumpCircles());
-        MODULES.add(new Trails());
         MODULES.add(new TargetESP());
         MODULES.add(new HitParticles());
         MODULES.add(new KillEffects());
         MODULES.add(new DamageNumbers());
         MODULES.add(new Hitmarker());
-        MODULES.add(new Halo());
-        MODULES.add(new Fireflies());
         MODULES.add(new BlockOverlay());
         MODULES.add(new Crosshair());
         MODULES.add(new ViewModel());
-        // World: sky, light, weather and your path
+        // World: sky, light and weather
         MODULES.add(new TimeChanger());
         MODULES.add(new Weather());
         MODULES.add(new Fullbright());
         MODULES.add(new Fog());
         MODULES.add(new Ambience());
-        MODULES.add(new Breadcrumbs());
         // HUD
         MODULES.add(new Hud());
         MODULES.add(new ArrayListModule());
         MODULES.add(new TargetHud());
-        MODULES.add(new Keystrokes());
         MODULES.add(new PotionHud());
-        MODULES.add(new Speedometer());
-        MODULES.add(new SessionTimer());
         MODULES.add(new Notifications());
         // Basefinding
         MODULES.add(new ChunkFinder());
@@ -78,7 +71,7 @@ public final class ModuleManager {
         MODULES.add(new StreamerMode());
         MODULES.add(new AntiAFK());
         MODULES.add(new AdminList());
-        // 4E+
+        // Client
         MODULES.add(new ClickGui());
         MODULES.add(new DiscordRPC());
     }

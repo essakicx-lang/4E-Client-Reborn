@@ -17,7 +17,7 @@ public class HoleESP extends Module {
     public final List<Hole> holes = new ArrayList<>();
     private int timer;
 
-    public HoleESP() { super("HoleESP", "Shows safe obsidian / bedrock holes around you for crystal PvP.", Category.UTILITIES); }
+    public HoleESP() { super("HoleESP", "Shows safe obsidian / bedrock holes around you for crystal PvP.", Category.RENDER); }
 
     @Override public void onDisable() { holes.clear(); }
 

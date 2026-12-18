@@ -35,8 +35,8 @@ public final class HDFont {
         if (regularBase == null && !failed) {
             try {
                 System.setProperty("java.awt.headless", "true");
-                regularBase = load("/assets/xenon/font/inter-regular.ttf");
-                boldBase = load("/assets/xenon/font/inter-semibold.ttf");
+                regularBase = load("/assets/lovemacros/font/inter-regular.ttf");
+                boldBase = load("/assets/lovemacros/font/inter-semibold.ttf");
             } catch (Throwable t) {
                 failed = true;
                 XenonClient.LOGGER.error("HD font unavailable, falling back to the Minecraft font", t);
@@ -70,7 +70,7 @@ public final class HDFont {
 
         Atlas(Font font, int px) {
             this.font = font.deriveFont((float) px);
-            this.id = Identifier.of("xenon", "dynamic/font_" + (counter++));
+            this.id = Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "dynamic/font_" + (counter++));
             this.image = new NativeImage(SIZE, SIZE, true);
             this.texture = new NativeImageBackedTexture(id::toString, image);
             MinecraftClient.getInstance().getTextureManager().registerTexture(id, texture);

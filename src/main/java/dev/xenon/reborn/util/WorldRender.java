@@ -19,12 +19,12 @@ public final class WorldRender {
     private WorldRender() {}
 
     public static final RenderPipeline ESP_PIPELINE = RenderPipeline.builder(RenderPipelines.RENDERTYPE_LINES_SNIPPET)
-            .withLocation(Identifier.of("xenon", "pipeline/esp_lines"))
+            .withLocation(Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "pipeline/esp_lines"))
             .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
             .withDepthWrite(false)
             .build();
 
-    public static final RenderLayer ESP_LINES = RenderLayer.of("xenon_esp_lines", RenderSetup.builder(ESP_PIPELINE).build());
+    public static final RenderLayer ESP_LINES = RenderLayer.of("lovemacros_esp_lines", RenderSetup.builder(ESP_PIPELINE).build());
 
     private static RenderPipeline glowPipeline(String name, boolean xray) {
         return quadPipeline(name, xray, com.mojang.blaze3d.pipeline.BlendFunction.LIGHTNING); // additive: soft glow
@@ -32,7 +32,7 @@ public final class WorldRender {
 
     private static RenderPipeline quadPipeline(String name, boolean xray, com.mojang.blaze3d.pipeline.BlendFunction blend) {
         RenderPipeline.Builder b = RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
-                .withLocation(Identifier.of("xenon", "pipeline/" + name))
+                .withLocation(Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "pipeline/" + name))
                 .withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS)
                 .withBlend(blend)
                 .withCull(false)
@@ -42,14 +42,14 @@ public final class WorldRender {
     }
 
     /** Additive, depth-tested translucent quads (glows that sit in the world). */
-    public static final RenderLayer GLOW = RenderLayer.of("xenon_glow", RenderSetup.builder(glowPipeline("glow", false)).translucent().build());
+    public static final RenderLayer GLOW = RenderLayer.of("lovemacros_glow", RenderSetup.builder(glowPipeline("glow", false)).translucent().build());
     /** Normal alpha-blended quads: tints that stay visible on bright ground. */
-    public static final RenderLayer FILL = RenderLayer.of("xenon_fill", RenderSetup.builder(quadPipeline("fill", false, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
+    public static final RenderLayer FILL = RenderLayer.of("lovemacros_fill", RenderSetup.builder(quadPipeline("fill", false, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
     /** Alpha-blended quads visible through walls (ESP fills). */
-    public static final RenderLayer FILL_XRAY = RenderLayer.of("xenon_fill_xray", RenderSetup.builder(quadPipeline("fill_xray", true, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
+    public static final RenderLayer FILL_XRAY = RenderLayer.of("lovemacros_fill_xray", RenderSetup.builder(quadPipeline("fill_xray", true, com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).translucent().build());
     /** Alpha-blended quads drawn only where something is in front of them: shapes hidden inside the rock. */
-    public static final RenderLayer FILL_BEHIND = RenderLayer.of("xenon_fill_behind", RenderSetup.builder(RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
-            .withLocation(Identifier.of("xenon", "pipeline/fill_behind"))
+    public static final RenderLayer FILL_BEHIND = RenderLayer.of("lovemacros_fill_behind", RenderSetup.builder(RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+            .withLocation(Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "pipeline/fill_behind"))
             .withVertexFormat(net.minecraft.client.render.VertexFormats.POSITION_COLOR, com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS)
             .withBlend(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)
             .withCull(false)
@@ -57,7 +57,7 @@ public final class WorldRender {
             .withDepthTestFunction(DepthTestFunction.GREATER_DEPTH_TEST)
             .build()).translucent().build());
     /** Same, but visible through walls. */
-    public static final RenderLayer GLOW_XRAY = RenderLayer.of("xenon_glow_xray", RenderSetup.builder(glowPipeline("glow_xray", true)).translucent().build());
+    public static final RenderLayer GLOW_XRAY = RenderLayer.of("lovemacros_glow_xray", RenderSetup.builder(glowPipeline("glow_xray", true)).translucent().build());
 
     public static void quad(MatrixStack ms, VertexConsumer vc, Vec3d cam, Vec3d a, int ca, Vec3d b, int cb, Vec3d c, int cc, Vec3d d, int cd) {
         MatrixStack.Entry e = ms.peek();

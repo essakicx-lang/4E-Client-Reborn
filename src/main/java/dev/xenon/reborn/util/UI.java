@@ -162,7 +162,7 @@ public final class UI {
             }
             img.setColorArgb(px, py, ((int) (cov * 255 + 0.5f) << 24) | 0xFFFFFF);
         }
-        Identifier id = Identifier.of("xenon", "dynamic/disc_" + R + "_" + feather);
+        Identifier id = Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "dynamic/disc_" + R + "_" + feather);
         MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, img));
         DISCS.put(key, id);
         return id;
@@ -305,7 +305,7 @@ public final class UI {
     // ------------------------------------------------------------------ icons
 
     public static void icon(DrawContext ctx, String name, int x, int y, int size, int color) {
-        Identifier id = ICONS.computeIfAbsent(name, n -> Identifier.of("xenon", "textures/icons/" + n + ".png"));
+        Identifier id = ICONS.computeIfAbsent(name, n -> Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "textures/icons/" + n + ".png"));
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, 0, 0, size, size, 64, 64, 64, 64, a(color));
     }
 
@@ -314,7 +314,8 @@ public final class UI {
     /** iOS-style switch. anim goes 0 (off) .. 1 (on). */
     public static void toggle(DrawContext ctx, int x, int y, float anim) {
         int w = 30, h = 16;
-        int track = Theme.lerp(0xFF3A3B42, Theme.MID, anim);
+        // off: a see-through light track, so it reads on the glass menus over any background
+        int track = Theme.lerp(0x40FFFFFF, Theme.MID, anim);
         round(ctx, x, y, w, h, h / 2, track);
         int knob = Theme.lerp(0xFFE6E6E6, Theme.ON_ACCENT, anim);
         int kx = (int) (x + h / 2 + (w - h) * anim);
@@ -325,7 +326,7 @@ public final class UI {
 
     /** Checkbox that fades and pops its dot in as {@code a} goes 0 .. 1. */
     public static void checkbox(DrawContext ctx, int x, int y, float a) {
-        round(ctx, x, y, 16, 16, 4, 0xFF2C2D33);
+        round(ctx, x, y, 16, 16, 4, 0x40FFFFFF);
         if (a <= 0.01f) return;
         float prev = alpha;
         alpha = prev * a;

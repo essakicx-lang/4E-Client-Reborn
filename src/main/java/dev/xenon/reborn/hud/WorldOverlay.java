@@ -267,8 +267,7 @@ public final class WorldOverlay {
             }
         }
 
-        boolean crumbs = ModuleManager.get(Breadcrumbs.class).isEnabled() && ModuleManager.get(Breadcrumbs.class).throughWalls.get();
-        if (boxes.isEmpty() && solids.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty() && !crumbs) return;
+        if (boxes.isEmpty() && solids.isEmpty() && lines.isEmpty() && chunkQuads.isEmpty() && chams.isEmpty() && veins.isEmpty()) return;
         if (!ghosts.isEmpty()) renderGhosts(ctx, ms, cam, ghosts);
         VertexConsumer fill = ctx.consumers().getBuffer(WorldRender.FILL_XRAY);
         if (!chams.isEmpty()) {
@@ -322,7 +321,6 @@ public final class WorldOverlay {
             }
             ms.pop();
         }
-        if (ModuleManager.get(Breadcrumbs.class).throughWalls.get()) Effects.renderBreadcrumbs(ms, vc, cam);
         // tracers get a soft halo under the crisp line so they read on bright and dark ground alike
         for (Line l : lines) if (l.glow) WorldRender.line(ms, vc, cam, l.a, l.b, WorldRender.fade(l.color, 0.22f), l.width * 3.2f);
         for (Line l : lines) WorldRender.line(ms, vc, cam, l.a, l.b, l.color, l.width);

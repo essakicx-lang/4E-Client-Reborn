@@ -55,7 +55,7 @@ public class PanelGuiScreen extends Screen {
     private record Hit(float x, float y, float w, float h, int button, Runnable action) {}
     private final List<Hit> hits = new ArrayList<>();
 
-    private PanelGuiScreen() { super(Text.literal("4E Client Reborn")); }
+    private PanelGuiScreen() { super(Text.literal("Love Macros")); }
 
     private ClickGui gui() { return ModuleManager.get(ClickGui.class); }
 
@@ -78,7 +78,7 @@ public class PanelGuiScreen extends Screen {
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (!gui().dim.get()) return;
         float p = progress();
-        ctx.fillGradient(0, 0, width, height, Theme.withAlpha(0, (int) (0xA0 * p)), Theme.withAlpha(0, (int) (0xC0 * p)));
+        ctx.fillGradient(0, 0, width, height, Theme.withAlpha(0, (int) (0x50 * p)), Theme.withAlpha(0, (int) (0x78 * p)));
     }
 
     private void hit(float x, float y, float w, float h, Runnable action) { hits.add(new Hit(x, y, w, h, -1, action)); }
@@ -111,11 +111,15 @@ public class PanelGuiScreen extends Screen {
         // window
         UI.shadow(ctx, x, y + 10, W, H, 18, 36, 0x90000000);
         UI.shadow(ctx, x, y, W, H, 18, 46, Theme.withAlpha(Theme.MID, 0x26));
-        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, W, H, 18, 1f);
-        UI.outlineRound(ctx, x, y, W, H, 18, Theme.withAlpha(Theme.MID, 0x30), Theme.well(0xB4));
-        // sidebar
-        UI.round(ctx, x + 1, y + 1, SIDE, H - 2, 17, 0x5A0B0C10);
-        UI.rect(ctx, x + SIDE - 16, y + 1, 17, H - 2, 0x5A0B0C10);
+        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, W, H, 18, gui().blur.get().floatValue());
+        UI.outlineRound(ctx, x, y, W, H, 18, Theme.withAlpha(Theme.MID, 0x38), Theme.well(gui().glass()));
+        // sidebar: a touch darker than the content side, still see-through
+        int side = Theme.withAlpha(0xFF0B0C10, gui().glass(0x5A));
+        // rounded on the left only: clip the rounded part short of the square right edge so nothing is drawn twice
+        ctx.enableScissor(x, y, x + SIDE - 16, y + H);
+        UI.round(ctx, x + 1, y + 1, SIDE, H - 2, 17, side);
+        ctx.disableScissor();
+        UI.rect(ctx, x + SIDE - 16, y + 1, 17, H - 2, side);
         UI.rect(ctx, x + SIDE, y + 18, 1, H - 36, 0x14FFFFFF);
         sidebar(ctx, x, y, mx, my);
         content(ctx, x + SIDE + 28, y, W - SIDE - 56, mx, my);
@@ -134,12 +138,12 @@ public class PanelGuiScreen extends Screen {
     // ------------------------------------------------------------------ sidebar
 
     private void sidebar(DrawContext ctx, int x, int y, int mx, int my) {
-        UI.shadow(ctx, x + 18, y + 22, 48, 30, 15, 26, Theme.withAlpha(Theme.MID, 0x40));
-        dev.xenon.reborn.util.Logo.draw(ctx, x + 20, y + 24, 44, 25.3f);
-        UI.text(ctx, "Client", x + 70, y + 22, 19, 0xFFFFFFFF, true);
+        UI.shadow(ctx, x + 22, y + 26, 34, 30, 15, 24, Theme.withAlpha(Theme.MID, 0x48));
+        dev.xenon.reborn.util.Logo.draw(ctx, x + 22, y + 25, 32 * dev.xenon.reborn.util.Logo.ASPECT, 32);
+        UI.text(ctx, "Love Macros", x + 66, y + 22, 18, 0xFFFFFFFF, true);
         String ver = "v" + XenonClient.VERSION;
-        UI.round(ctx, x + 70, y + 44, (int) UI.textWidth(ver, 11, true) + 12, 17, 5, Theme.withAlpha(Theme.MID, 0x30));
-        UI.textCentered(ctx, ver, x + 76, y + 44, 17, 11, Theme.MID, true);
+        UI.round(ctx, x + 66, y + 44, (int) UI.textWidth(ver, 11, true) + 12, 17, 5, Theme.withAlpha(Theme.MID, 0x30));
+        UI.textCentered(ctx, ver, x + 72, y + 44, 17, 11, Theme.MID, true);
 
         int iy = y + 86;
         UI.text(ctx, "MAIN", x + 24, iy, 11, 0xFF6A6C75, true);
@@ -227,7 +231,7 @@ public class PanelGuiScreen extends Screen {
             int sw = 250, sx = x + w - sw, sy = y + 26;
             boolean active = !search.isEmpty();
             if (active) UI.shadow(ctx, sx, sy, sw, 36, 10, 16, Theme.withAlpha(Theme.MID, 0x30));
-            UI.outlineRound(ctx, sx, sy, sw, 36, 10, active ? Theme.withAlpha(Theme.MID, 0x90) : 0x1AFFFFFF, Theme.well(0xFF));
+            UI.outlineRound(ctx, sx, sy, sw, 36, 10, active ? Theme.withAlpha(Theme.MID, 0x90) : 0x1AFFFFFF, Theme.well(gui().glass(0xD0)));
             UI.icon(ctx, "search", sx + 12, sy + 10, 16, active ? Theme.MID : 0xFF8B8C94);
             boolean empty = search.isEmpty();
             float end = UI.textCentered(ctx, empty ? "Search..." : search, sx + 36, sy, 36, 14, empty ? 0xFF6A6C75 : 0xFFF0F0F0, false);
@@ -357,7 +361,7 @@ public class PanelGuiScreen extends Screen {
                 String v = n.display();
                 UI.textCentered(ctx, v, x + w - UI.textWidth(v, 13.5f, true), cy, 24, 13.5f, Theme.MID, true);
                 double pct = UI.anim(n, (float) ((n.get() - n.getMin()) / (n.getMax() - n.getMin())), 24f);
-                UI.round(ctx, x, cy + 30, w, 4, 2, 0xFF2A2C33);
+                UI.round(ctx, x, cy + 30, w, 4, 2, 0x30FFFFFF);
                 UI.roundGradient(ctx, x, cy + 30, Math.max(4, (int) (w * pct)), 4, 2, Theme.LIGHT, Theme.DEEP);
                 UI.shadow(ctx, x + (int) (w * pct) - 7, cy + 25, 14, 14, 7, 8, Theme.withAlpha(Theme.MID, 0x60));
                 UI.circle(ctx, x + (int) (w * pct), cy + 32, 7, 0xFFF2F2F2);
@@ -496,7 +500,7 @@ public class PanelGuiScreen extends Screen {
 
     private int configs(DrawContext ctx, int x, int cy, int w, int mx, int my) {
         int bw = 120;
-        UI.outlineRound(ctx, x, cy, w - bw - 12, 40, 10, typingConfig ? Theme.withAlpha(Theme.MID, 0x80) : 0x1AFFFFFF, Theme.well(0xFF));
+        UI.outlineRound(ctx, x, cy, w - bw - 12, 40, 10, typingConfig ? Theme.withAlpha(Theme.MID, 0x80) : 0x1AFFFFFF, Theme.well(gui().glass(0xD0)));
         boolean empty = newConfig.isEmpty();
         float end = UI.textCentered(ctx, empty ? "New config name" : newConfig, x + 14, cy, 40, 14, empty ? 0xFF6A6C75 : 0xFFF0F0F0, false);
         if (typingConfig && (System.currentTimeMillis() / 500) % 2 == 0) UI.rect(ctx, empty ? x + 14 : (int) end + 1, cy + 11, 1, 18, 0xFFE0E0E0);

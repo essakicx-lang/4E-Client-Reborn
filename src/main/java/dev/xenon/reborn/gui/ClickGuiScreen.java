@@ -32,7 +32,7 @@ public class ClickGuiScreen extends Screen {
     private long closingAt = -1;
 
     private ClickGuiScreen() {
-        super(Text.literal("4E Client Reborn"));
+        super(Text.literal("Love Macros"));
         for (Category c : Category.values()) panels.add(new Panel(c));
     }
 
@@ -72,7 +72,7 @@ public class ClickGuiScreen extends Screen {
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (!ModuleManager.get(ClickGui.class).dim.get()) return;
         float p = progress(0);
-        ctx.fillGradient(0, 0, width, height, Theme.withAlpha(0, (int) (0x99 * p)), Theme.withAlpha(0, (int) (0xB0 * p)));
+        ctx.fillGradient(0, 0, width, height, Theme.withAlpha(0, (int) (0x50 * p)), Theme.withAlpha(0, (int) (0x78 * p)));
     }
 
     @Override
@@ -193,14 +193,15 @@ public class ClickGuiScreen extends Screen {
         UI.round(ctx, x - 2, y + 3, w + 4, h + 4, 14, 0x30000000);
         boolean active = !search.isEmpty();
         UI.shadow(ctx, x, y, w, h, 12, 24, Theme.withAlpha(Theme.MID, active ? 0x40 : 0x1C));
-        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, w, h, 12, 0.8f);
-        UI.outlineRound(ctx, x, y, w, h, 12, active ? Theme.withAlpha(Theme.MID, 0x90) : Theme.withAlpha(Theme.MID, 0x2A), Theme.surface(0xB4));
+        ClickGui gui = ModuleManager.get(ClickGui.class);
+        dev.xenon.reborn.util.Blur.rounded(ctx, x, y, w, h, 12, gui.blur.get().floatValue());
+        UI.outlineRound(ctx, x, y, w, h, 12, active ? Theme.withAlpha(Theme.MID, 0x90) : Theme.withAlpha(Theme.MID, 0x34), Theme.surface(gui.glass()));
         UI.icon(ctx, "search", x + 16, y + 13, 20, active ? Theme.MID : 0xFFB5B6BD);
         boolean empty = search.isEmpty();
         float end = UI.textCentered(ctx, empty ? "Search modules..." : search, x + 46, y, h, 17,
                 empty ? 0xFF7C7D85 : 0xFFF0F0F0, false);
         if ((System.currentTimeMillis() / 500) % 2 == 0) UI.rect(ctx, empty ? x + 46 : (int) end + 1, y + 13, 1, 20, 0xFFE0E0E0);
-        dev.xenon.reborn.util.Logo.draw(ctx, x + w - 56, y + 12, 39, 22.4f);
+        dev.xenon.reborn.util.Logo.draw(ctx, x + w - 42, y + 12, 24 * dev.xenon.reborn.util.Logo.ASPECT, 24);
     }
 
     private void renderHints(DrawContext ctx, int y) {
@@ -208,6 +209,11 @@ public class ClickGuiScreen extends Screen {
         float total = 0;
         for (String[] h : hints) total += UI.textWidth(h[0], 13, true) + 12 + 7 + UI.textWidth(h[1], 13, false) + 26;
         float x = (UI.width - total + 26) / 2f;
+        // one glass pill behind the hints so they stay readable over a bright sky as well as dark caves
+        ClickGui gui = ModuleManager.get(ClickGui.class);
+        int px = Math.round(x) - 10, pw = Math.round(total - 26) + 20;
+        dev.xenon.reborn.util.Blur.rounded(ctx, px, y - 4, pw, 30, 10, gui.blur.get().floatValue());
+        UI.outlineRound(ctx, px, y - 4, pw, 30, 10, Theme.withAlpha(Theme.MID, 0x22), Theme.surface(gui.glass()));
         for (String[] h : hints) {
             int kw = (int) UI.textWidth(h[0], 13, true) + 12;
             UI.round(ctx, (int) x, y, kw, 22, 4, 0x2EFFFFFF);

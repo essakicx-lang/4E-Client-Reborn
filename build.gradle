@@ -18,7 +18,7 @@ processResources {
 tasks.withType(JavaCompile).configureEach { it.options.release = 21 }
 java { withSourcesJar(); sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
 loom {
-    accessWidenerPath = file("src/main/resources/xenon.accesswidener")
+    accessWidenerPath = file("src/main/resources/lovemacros.accesswidener")
     runs {
         client {
             programArgs "--width", (project.findProperty("winW") ?: "1920").toString(), "--height", (project.findProperty("winH") ?: "1080").toString()

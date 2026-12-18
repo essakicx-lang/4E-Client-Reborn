@@ -20,7 +20,7 @@ import org.joml.Vector2f;
 public final class Blur {
     private Blur() {}
 
-    private static final Identifier ID = Identifier.of("xenon", "dynamic/blur_snapshot");
+    private static final Identifier ID = Identifier.of(dev.xenon.reborn.XenonClient.MOD_ID, "dynamic/blur_snapshot");
     private static final Snapshot SNAP = new Snapshot();
     private static boolean registered, ready, warned;
     private static int texW, texH;
@@ -55,7 +55,7 @@ public final class Blur {
             var dev = RenderSystem.getDevice();
             if (SNAP.tex == null || w != texW || h != texH) {
                 SNAP.release();
-                SNAP.set(dev.createTexture(() -> "xenon panel blur", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+                SNAP.set(dev.createTexture(() -> "love macros panel blur", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                         TextureFormat.RGBA8, w, h, 1, 1));
                 texW = w; texH = h;
                 if (!registered) { mc.getTextureManager().registerTexture(ID, SNAP); registered = true; }

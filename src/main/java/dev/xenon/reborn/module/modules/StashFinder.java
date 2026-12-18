@@ -86,6 +86,6 @@ public class StashFinder extends Module {
         String msg = "Stash: " + s.count() + " containers at " + x + ", " + z;
         if (alerts.get()) ModuleManager.get(Notifications.class).alert(this, msg);
         if (chat.get() && mc.inGameHud != null)
-            mc.inGameHud.getChatHud().addMessage(Text.literal("[4E] ").formatted(Formatting.GOLD).append(Text.literal(msg).formatted(Formatting.WHITE)));
+            mc.inGameHud.getChatHud().addMessage(dev.xenon.reborn.XenonClient.prefix().append(Text.literal(msg).formatted(Formatting.WHITE)));
     }
 }

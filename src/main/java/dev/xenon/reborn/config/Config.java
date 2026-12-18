@@ -17,13 +17,33 @@ import java.util.Map;
 
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("4e-client-reborn.json");
-    private static final Path OLD_FILE = FabricLoader.getInstance().getConfigDir().resolve("xenon-client-reborn.json");
+    private static final Path DIR = FabricLoader.getInstance().getConfigDir();
+    private static final Path FILE = DIR.resolve("love-macros.json");
+    /** Settings files of the versions before the Love Macros rename, newest first. */
+    private static final Path[] OLD_FILES = { DIR.resolve("4e-client-reborn.json"), DIR.resolve("xenon-client-reborn.json") };
 
     private Config() {}
 
-    public static final Path PROFILES = FabricLoader.getInstance().getConfigDir().resolve("4e-configs");
-    private static final Path OLD_PROFILES = FabricLoader.getInstance().getConfigDir().resolve("xenon-configs");
+    public static final Path PROFILES = DIR.resolve("love-macros-configs");
+    private static final Path[] OLD_PROFILES = { DIR.resolve("4e-configs"), DIR.resolve("xenon-configs") };
+
+    /** Set when this launch carried settings over from a pre-rename file: a few defaults changed with the rename. */
+    private static boolean fromOldName;
+
+    /**
+     * A file of the client's in the config folder. If it doesn't exist yet but one of {@code oldNames} (its name in
+     * older versions) does, that one is copied over first, so nothing is lost across the rename.
+     */
+    public static Path dataFile(String name, String... oldNames) {
+        Path p = DIR.resolve(name);
+        if (!Files.exists(p)) for (String o : oldNames) {
+            Path old = DIR.resolve(o);
+            if (!Files.exists(old)) continue;
+            try { Files.copy(old, p); } catch (Exception e) { XenonClient.LOGGER.warn("Could not copy {} to {}", o, name, e); }
+            break;
+        }
+        return p;
+    }
 
     public static void save() { write(FILE); }
 
@@ -100,19 +120,26 @@ public final class Config {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(root));
         } catch (Exception e) {
-            XenonClient.LOGGER.error("Failed to save 4E config", e);
+            XenonClient.LOGGER.error("Failed to save the Love Macros config", e);
         }
     }
 
-    /** Carries settings and saved profiles over from the Xenon-named files of older versions. */
+    /** Carries settings and saved profiles over from the 4E / Xenon named files of older versions. */
     private static void migrate() {
         try {
-            if (!Files.exists(FILE) && Files.exists(OLD_FILE)) Files.copy(OLD_FILE, FILE);
-            if (!Files.exists(PROFILES) && Files.isDirectory(OLD_PROFILES)) {
+            if (!Files.exists(FILE)) for (Path old : OLD_FILES) {
+                if (!Files.exists(old)) continue;
+                Files.copy(old, FILE);
+                fromOldName = true;
+                break;
+            }
+            if (!Files.exists(PROFILES)) for (Path old : OLD_PROFILES) {
+                if (!Files.isDirectory(old)) continue;
                 Files.createDirectories(PROFILES);
-                try (var files = Files.list(OLD_PROFILES)) {
+                try (var files = Files.list(old)) {
                     for (Path f : (Iterable<Path>) files::iterator) Files.copy(f, PROFILES.resolve(f.getFileName().toString()));
                 }
+                break;
             }
         } catch (Exception e) {
             XenonClient.LOGGER.warn("Could not migrate old config", e);
@@ -128,6 +155,12 @@ public final class Config {
             return;
         }
         read(FILE);
+        if (fromOldName) {
+            // the Panel menu became the default with the rename: switch carried-over settings to it once
+            // (the old "4E" theme no longer exists, so those settings already fall back to the Love theme)
+            ModuleManager.get(dev.xenon.reborn.module.modules.ClickGui.class).style.set("Panel");
+            save();
+        }
     }
 
     private static void read(Path file) {
@@ -164,7 +197,7 @@ public final class Config {
                 catch (Exception bad) { XenonClient.LOGGER.warn("Reset the ClickGUI layout, the saved one was damaged"); }
             }
         } catch (Exception e) {
-            XenonClient.LOGGER.error("Failed to load 4E config", e);
+            XenonClient.LOGGER.error("Failed to load the Love Macros config", e);
             // keep a copy of the unreadable file so the next save does not silently destroy it
             try { Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
             catch (Exception ignored) {}
