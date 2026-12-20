@@ -6,7 +6,7 @@ A client-side Fabric mod for Minecraft **1.21.11** with themed GUIs, HUD and vis
 
 | | |
 |---|---|
-| Version | 3.0.0 |
+| Version | 3.1.0 |
 | Minecraft | 1.21.11 |
 | Fabric Loader | 0.18.4 or newer |
 | Fabric API | 0.141.7+1.21.11 |

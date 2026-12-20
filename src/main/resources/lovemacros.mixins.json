@@ -20,7 +20,8 @@
     "HeldItemRendererMixin",
     "ClientPlayNetworkHandlerMixin",
     "HeightRangeAccessor",
-    "WorldMixin"
+    "WorldMixin",
+    "EntityRenderManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

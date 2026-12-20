@@ -38,6 +38,7 @@ public final class ModuleManager {
         MODULES.add(new StashFinder());
         MODULES.add(new HoleESP());
         MODULES.add(new HiddenESP());
+        MODULES.add(new MeiMeify());
         MODULES.add(new Zoom());
         MODULES.add(new NoRender());
         // Visuals: effects and looks
