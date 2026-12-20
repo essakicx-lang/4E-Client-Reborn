@@ -99,6 +99,7 @@ public final class WorldOverlay {
         MatrixStack ms = ctx.matrices();
         Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
         float td = mc.getRenderTickCounter().getTickProgress(true);
+        dev.xenon.reborn.XenonClient.guard("Mei Meify", () -> MeiMeiModel.render(ms, ctx.consumers(), cam, td));
         // effects: glow quads, then crisp lines, then the through-walls target ring
         Ambience.renderAurora(ms, ctx.consumers().getBuffer(WorldRender.GLOW), cam);
         Ambience.renderSkyLines(ms, ctx.consumers().getBuffer(net.minecraft.client.render.RenderLayers.lines()), cam);
